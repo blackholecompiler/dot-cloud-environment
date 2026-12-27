@@ -12,6 +12,8 @@ This public repository contains the design for an autonomous Russian-language Te
 
 ## Review
 
+- Use GitHub Actions for builds and tests. Avoid local package installations on the owner's Mac.
+
 - For editorial changes, check [the selection exercises](editorial/cases.md) and add a case when a new rule changes a decision.
 - For publishing changes, cover concurrent submissions, uncertain delivery, owner authorization and pause behavior with fake transports.
 - Keep deployment status accurate in the README. Report what was tested and what still needs an external service.

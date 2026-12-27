@@ -14,7 +14,7 @@ The repository holds public defaults. The Worker should serve a known revision o
 
 ## First milestone
 
-Test a Cloudflare Access protected dashboard with a disposable D1 binding. Verify that scheduled browser sessions can both read and write. A successful interactive login alone leaves unattended access unproven. See [the experiment](session-test.md).
+Test a dashboard protected by browser pairing (or the optional Cloudflare Access adapter) with a disposable D1 binding. Verify that scheduled browser sessions can both read and write. A successful interactive login alone leaves unattended access unproven. See [the experiment](session-test.md).
 
 ## Delivery design for a later milestone
 

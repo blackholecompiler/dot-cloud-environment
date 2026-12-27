@@ -1,6 +1,6 @@
 {
   "name": "dot-session-trial",
-  "main": "src/index.js",
+  "main": "src/page.js",
   "compatibility_date": "2026-01-15",
   "workers_dev": true,
   "preview_urls": false,

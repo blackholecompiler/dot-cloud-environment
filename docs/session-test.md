@@ -7,7 +7,7 @@ Use the [prototype setup guide](prototype.md) to prepare an isolated deployment.
 ## Setup
 
 - Use an isolated Worker, disposable D1 database and synthetic records. Do not bind a bot secret, Telegram destination or production database.
-- Protect the page and its data routes with Cloudflare Access. Check that unauthenticated visits, including alternate deployment URLs, cannot read or write records.
+- Approve the intended browser through D1 or use the optional Access deployment. Check that unauthenticated visits, including alternate deployment URLs, cannot read or write records. The public pairing page exposes no trial records.
 - Display the last saved label, server-generated receipt and a form for a new label and previous receipt. Generate a fresh receipt on the server. Require the previous receipt to match the latest saved record for a new write. These receipts are test data, never credentials.
 - Enforce a unique label per experiment. Return the original receipt on retry of the same submission. Reject conflicting data for a reused label.
 - Record server timestamps in UTC. Keep access logs and test results private.
@@ -16,7 +16,7 @@ Use the [prototype setup guide](prototype.md) to prepare an isolated deployment.
 
 | Trial | Action | Evidence |
 | --- | --- | --- |
-| Baseline | Owner signs in through Dot’s cloud browser. Save label A with an empty previous receipt. | One row A and a server receipt |
+| Baseline | Owner approves Dot’s cloud browser. Save label A with an empty previous receipt. | One row A and a server receipt |
 | Short gap | Schedule a separate run for B after 15 minutes. Give it the dashboard address and label, without A’s receipt. | B contains A’s receipt, no intervention |
 | Long gap | Run C the next day within the configured access window. | C contains B’s receipt, no intervention |
 | Duplicate | Replay C with the same input. | Original receipt, still three rows |

@@ -4,11 +4,15 @@ import { getPlatformProxy } from 'wrangler';
 import { generateKeyPair, SignJWT } from 'jose';
 import { makeHandler } from '../src/index.js';
 
+import paired from '../src/page.js';
+
 const platform = await getPlatformProxy({ persist: false });
 try {
   const { DB } = platform.env;
   const migration = await readFile(new URL('../migrations/0001_trials.sql', import.meta.url), 'utf8');
   await DB.prepare(migration).run();
+  const pairing = await readFile(new URL('../migrations/0002_pairing.sql', import.meta.url), 'utf8');
+  await DB.prepare(pairing).run();
   const issuer = 'https://trial.cloudflareaccess.com';
   const env = { DB, ACCESS_ISSUER: issuer, ACCESS_AUD: 'trial' };
   const { privateKey, publicKey } = await generateKeyPair('RS256');
@@ -29,7 +33,30 @@ try {
     assert.match(id, /^[0-9a-f]{16}$/);
     return id;
   };
-  const a = receipt(await submit('A',''));
+  const visit = (cookie = '') => paired.fetch(new Request(origin, {headers:{Cookie:cookie}}), env);
+  const firstView = await visit();
+  const setCookie = firstView.headers.get('Set-Cookie');
+  assert.match(setCookie, /HttpOnly; Secure; SameSite=Lax/);
+  const browser = setCookie.split(';')[0];
+  const fingerprint = (await firstView.text()).match(/<code>([0-9a-f]{64})<\/code>/)[1];
+  assert.ok(!browser.includes(fingerprint));
+  const otherBrowser = (await visit()).headers.get('Set-Cookie').split(';')[0];
+  const baseline = () => paired.fetch(new Request(origin, {
+    method:'POST', body:'label=A&previous=', headers:{Cookie:browser, Origin:origin,
+      'Content-Length':'17', 'Content-Type':'application/x-www-form-urlencoded'}
+  }), env);
+  assert.equal((await baseline()).status, 403);
+  await DB.prepare('INSERT INTO paired_browser(slot, fingerprint) VALUES(1, ?)').bind(fingerprint).run();
+  assert.match(await (await visit(browser)).text(), /Save trial A/);
+  assert.match(await (await visit(otherBrowser)).text(), /Approval required/);
+  assert.match(await (await visit('__Host-dot-trial=' + fingerprint)).text(), /Approval required/);
+  const a = receipt(await baseline());
+  assert.equal(receipt(await submit('A','')), a);
+  await DB.prepare('UPDATE paired_browser SET expires=unixepoch()-1').run();
+  assert.equal((await baseline()).status, 403);
+  await DB.prepare('DELETE FROM paired_browser WHERE slot=1').run();
+  assert.match(await (await visit(browser)).text(), /Approval required/);
+  assert.equal((await baseline()).status, 403);
   assert.equal((await submit('C',a)).status, 409);
   const [first, second] = await Promise.all([submit('B',a),submit('B',a)]);
   const b = receipt(first);

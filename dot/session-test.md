@@ -4,7 +4,7 @@ Use this template once per scheduled trial. Replace both placeholders before sch
 
 > Use your cloud browser to open <DASHBOARD_URL>. Stay on this application. Do not start a Work or Codex task, use a local computer, or contact Telegram.
 >
-> If a sign-in or approval prompt appears, stop and report which step was blocked. Do not request or paste credentials.
+> If a pairing page, sign-in or approval prompt appears, stop and report which step was blocked. Do not request or paste credentials.
 >
 > Read the most recent saved label and receipt. If the record is missing, stop and report that the baseline is missing. If the latest label already equals <TRIAL_LABEL>, report that it already exists and stop.
 >
