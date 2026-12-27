@@ -2,11 +2,11 @@
 
 A Russian-language Telegram news editor for people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
-**Status** · Design and test plan only. No live publisher, scheduled job or deployment is included.
+**Status** · Worker prototype for testing browser sessions. No Telegram integration, deployment pipeline or scheduled job is included.
 
 ## First experiment
 
-Can a scheduled Dot task reopen a protected page, read yesterday’s test record and save a new one without help? Run the [browser session experiment](docs/session-test.md) before connecting any Telegram credentials. The [test instructions for Dot](dot/session-test.md) use synthetic data.
+Can a scheduled Dot task reopen a protected page, read yesterday’s test record and save a new one without help? Follow the [setup guide](docs/prototype.md), then run the [browser session experiment](docs/session-test.md) before connecting any Telegram credentials. The [test instructions for Dot](dot/session-test.md) use synthetic data.
 
 ## Project map
 

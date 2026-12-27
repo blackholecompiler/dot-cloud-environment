@@ -1,0 +1,19 @@
+{
+  "name": "dot-session-trial",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "wrangler deploy --dry-run",
+    "integration": "node test/d1.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

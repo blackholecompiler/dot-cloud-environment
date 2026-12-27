@@ -2,7 +2,7 @@
 
 **Question** · Can separate scheduled runs read and update the same protected test application without another login, user confirmation or delegation?
 
-This is a test specification. The dashboard and database still need to be built.
+Use the [prototype setup guide](prototype.md) to prepare an isolated deployment.
 
 ## Setup
 
