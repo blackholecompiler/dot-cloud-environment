@@ -1,0 +1,23 @@
+# Local credentials and runtime state
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
+.private/
+*.pem
+*.key
+*.sqlite*
+*.db
+*.db-*
+*.log
+*.sql.gz
+cookies.json
+storageState.json
+playwright/.auth/
+
+# Generated files
+node_modules/
+coverage/
+dist/
+.DS_Store
