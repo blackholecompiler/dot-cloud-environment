@@ -39,3 +39,30 @@ jobs:
           if TRIAL_D1_ID="" node scripts/prepare-trial.js 2>/dev/null; then exit 1; fi
           TRIAL_D1_ID=11111111-2222-4333-8444-555555555555 node scripts/prepare-trial.js
           npx --no-install wrangler deploy --config wrangler.trial.jsonc --dry-run
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'blackholecompiler/dot-cloud-environment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency: dot-session-trial-deployment
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Resolve trial binding
+        env:
+          TRIAL_D1_ID: ${{ secrets.TRIAL_D1_ID }}
+        run: node scripts/prepare-trial.js
+      - name: Publish only the trial Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --no-install wrangler deploy --config wrangler.trial.jsonc
