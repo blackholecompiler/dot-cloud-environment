@@ -34,6 +34,10 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run integration
+      - name: Test native form posts in Chrome with disposable D1
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.58.2
+          node test/browser.js
       - name: Check trial deployment config with synthetic data
         run: |
           if TRIAL_D1_ID="" node scripts/prepare-trial.js 2>/dev/null; then exit 1; fi

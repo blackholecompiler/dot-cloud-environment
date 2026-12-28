@@ -40,11 +40,17 @@ test('signed read displays the baseline and prevents caching', async () => {
   const page = await handle(new Request(origin, {headers: auth}), {...env, DB});
   assert.equal(page.status, 200);
   assert.match(page.headers.get('Cache-Control'), /no-store/);
+  assert.equal(page.headers.get('Referrer-Policy'), 'same-origin');
   assert.match(await page.text(), /Save trial A/);
 });
 
 test('rejects cross-site and malformed submissions', async () => {
-  assert.equal((await handle(post('label=A&previous=', 'https://other.example'), env)).status, 403);
+  for (const source of ['https://other.example', 'null']) {
+    assert.equal((await handle(post('label=A&previous=', source), env)).status, 403);
+  }
+  const missing = post('label=A&previous=');
+  missing.headers.delete('Origin');
+  assert.equal((await handle(missing, env)).status, 403);
   for (const body of ['label=B&previous=', 'label=A&label=B&previous=', 'label=X&previous=', 'label=A&previous=no']) {
     assert.equal((await handle(post(body), env)).status, 400);
   }

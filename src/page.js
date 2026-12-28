@@ -3,7 +3,8 @@
 const headers = {
   'Cache-Control': 'private, no-store',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
-  'Referrer-Policy': 'no-referrer',
+  // Native form POSTs need a same-origin Origin header for the strict check below.
+  'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff'
 };
 
