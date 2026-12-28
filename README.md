@@ -2,7 +2,7 @@
 
 A Russian-language Telegram news editor for people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
-**Status** · Worker prototype for testing browser sessions. No Telegram integration, deployment pipeline or scheduled job is included.
+**Status** · Worker prototype for testing browser sessions. GitHub Actions checks the code and deploys the isolated trial from main. Telegram publishing and scheduled research are still planned.
 
 ## First experiment
 
