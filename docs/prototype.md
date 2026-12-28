@@ -4,7 +4,7 @@ This prototype uses the root path for both the dashboard and the form. It stores
 
 ## Continuous integration
 
-The intended GitHub Actions workflow runs Node 24, installs locked dependencies on a disposable runner, tests signed requests, builds with Wrangler in dry-run mode and runs the migration against a temporary D1 emulator. No live database, deployment token or home computer is needed. CI cannot prove that Dot keeps an authenticated browser session.
+The GitHub Actions workflow runs Node 24, installs locked dependencies on a disposable runner, tests signed requests, builds with Wrangler in dry-run mode and runs the migration against a temporary D1 emulator. No live database, deployment token or home computer is needed. CI cannot prove that Dot keeps an authenticated browser session.
 
 ## No-card trial (default)
 
@@ -26,6 +26,15 @@ DELETE FROM paired_browser WHERE slot = 1;
 ```
 
 The pairing page is public. Unapproved clients cannot view records or submit trials. The Worker has no public approval endpoint. A browser ID cannot be submitted as a session cookie to gain access. This experiment is for synthetic records only.
+
+## Deployment from a connected Git repository
+
+For a Cloudflare Workers build, connect only this repository and use the main branch. Disable non-production branch builds. Set the build variable `TRIAL_D1_ID` in Cloudflare to the UUID of the existing trial database. Keep the two schema migrations separate from automated deployments.
+
+- Build command — `node scripts/prepare-trial.js`
+- Deploy command — `npx --no-install wrangler deploy --config wrangler.trial.jsonc`
+
+The build produces an ignored config and stops if the ID is missing or malformed. GitHub Actions exercises this path with an invented ID and a dry run. No Cloudflare credentials belong in the test job.
 
 ## Optional Cloudflare Access deployment
 

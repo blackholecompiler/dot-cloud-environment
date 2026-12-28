@@ -5,6 +5,7 @@ on:
     paths:
       - "src/**"
       - "test/**"
+      - "scripts/**"
       - "migrations/**"
       - "package*.json"
       - "wrangler*.jsonc"
@@ -33,3 +34,8 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run integration
+      - name: Check trial deployment config with synthetic data
+        run: |
+          if TRIAL_D1_ID="" node scripts/prepare-trial.js 2>/dev/null; then exit 1; fi
+          TRIAL_D1_ID=11111111-2222-4333-8444-555555555555 node scripts/prepare-trial.js
+          npx --no-install wrangler deploy --config wrangler.trial.jsonc --dry-run
