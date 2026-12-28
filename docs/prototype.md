@@ -27,14 +27,17 @@ DELETE FROM paired_browser WHERE slot = 1;
 
 The pairing page is public. Unapproved clients cannot view records or submit trials. The Worker has no public approval endpoint. A browser ID cannot be submitted as a session cookie to gain access. This experiment is for synthetic records only.
 
-## Deployment from a connected Git repository
+## GitHub Actions deployment
 
-For a Cloudflare Workers build, connect only this repository and use the main branch. Disable non-production branch builds. Set the build variable `TRIAL_D1_ID` in Cloudflare to the UUID of the existing trial database. Keep the two schema migrations separate from automated deployments.
+The [workflow](../.github/workflows/worker.yml) builds and tests pull requests. After checks pass, relevant changes on the original repository's main branch deploy the pairing Worker. Manual dispatch from main also deploys. No Cloudflare Git build trigger is required.
 
-- Build command — `node scripts/prepare-trial.js`
-- Deploy command — `npx --no-install wrangler deploy --config wrangler.trial.jsonc`
+Use repository Actions secrets for the following values.
 
-The build produces an ignored config and stops if the ID is missing or malformed. GitHub Actions exercises this path with an invented ID and a dry run. No Cloudflare credentials belong in the test job.
+- `TRIAL_D1_ID` — UUID of the existing trial database with both migrations applied.
+- `CLOUDFLARE_ACCOUNT_ID` — account that owns this Worker.
+- `CLOUDFLARE_API_TOKEN` — Individual Workers Editor token restricted to `dot-session-trial`. Create it in the Worker's external CI/CD settings. Rotate this secret before the deployment credential expires if more deployments are needed.
+
+The build generates an ignored Wrangler config. Schema migrations are separate from deployments. The Worker has no access to the build credential at runtime. Keep trial and production resources separate. Review workflow changes before merging to main.
 
 ## Optional Cloudflare Access deployment
 
