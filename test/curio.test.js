@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fixture, host } from './desk-fixture.js';
+
+async function open(t, ...args) {
+  const desk = await fixture(...args);
+  t.after(() => desk.close());
+  const {request, approve} = desk;
+  const first = await request('/brief');
+  const id = (await first.text()).match(/<code>([0-9a-f]{64})<\/code>/)[1];
+  const cookie = first.headers.get('set-cookie').split(';')[0];
+  const get = async (path = '/brief') => (await request(path, {headers:{cookie}})).text();
+  await approve(id);
+  const page = await get();
+  assert.match(page,/Обзор для Dot/);
+  const revision = page.match(/name="revision" value="([a-f0-9]+)"/)[1];
+  const post = (values, origin = host) => {
+    const body = new URLSearchParams({revision, ...values}).toString();
+    return request('/brief', { method:'POST', body, headers:{
+      origin, cookie, 'content-type':'application/x-www-form-urlencoded', 'content-length':String(body.length)
+    }});
+  };
+  return {...desk, get, post, batch: rows => post({action:'batch', rows:JSON.stringify(rows)})};
+}
+
+test('editor access, untrusted leads, stale form after revocation', async t => {
+  const { db, post, get, revoke, batch } = await open(t);
+  const lead = {action:'add',title:'<script>bad()</script>',url:'https://demo.example/item?utm_source=a#news'};
+  assert.equal((await post(lead,'null')).status,403);
+  assert.equal((await post({...lead,revision:'old'})).status,409);
+  assert.equal((await post({...lead,url:'javascript:alert(1)'})).status,400);
+  assert.equal((await post({action:'collect'})).status,403);
+  assert.equal((await post(lead)).status,303);
+  assert.equal((await post({...lead,url:'https://demo.example/item'})).headers.get('location'),'/brief?added=0');
+  assert.match(await get('/'), /&lt;script&gt;/);
+  assert.doesNotMatch(await get(), /<script>/);
+  await revoke();
+  const denied = await batch([{id:1,version:0,state:'skip',reason:'Повтор'}]);
+  assert.equal(denied.status,403);
+  assert.match(await denied.text(),/Browser not approved/);
+  assert.match(await get(),/Нужен доступ/);
+  assert.equal((await db.prepare('SELECT state FROM leads').first()).state,'new');
+});
+
+test('batch validation, retry, event duplicates, stale edits and rollback', async t => {
+  const {db, post, batch, get} = await open(t);
+  for (const id of [1,2,3]) await post({action:'add',title:'Модель ' + id,url:'https://demo.example/' + id});
+  const draft = { id:1, version:0, state:'draft', event:'model-free', reason:'Можно попробовать',
+    body:'🎁 **Модель доступна бесплатно**\nТестовый доступ на один день.', evidence:'https://example.org/news?utm_medium=ads' };
+  const hold = {id:2, version:0, state:'hold', reason:'Проверить срок'};
+  assert.equal((await batch([])).status,303);
+  assert.equal((await batch([{...draft,body:'bad'}])).status,400);
+  assert.equal((await batch([draft,draft])).status,400);
+  const retries = await Promise.all([batch([draft]),batch([draft])]);
+  assert.deepEqual(retries.map(r=>r.status),[303,303]);
+  assert.equal((await batch([hold,{...draft,id:3}])).status,409);
+  assert.equal((await batch([hold,{...draft,state:'skip'}])).status,409);
+  assert.equal((await db.prepare('SELECT version FROM leads WHERE id=2').first()).version,0);
+  assert.equal((await batch([hold,{...draft,id:3,event:'model-local'}])).status,303);
+  const saved = await db.prepare('SELECT * FROM leads WHERE id=1').first();
+  assert.equal(saved.version,1);
+  assert.equal(saved.evidence,'https://example.org/news');
+  assert.match(saved.handbook,/^[0-9a-f]{16}$/);
+  assert.match(await get('/?state=draft'),/Модель доступна бесплатно/);
+  assert.match(await get('/brief?state=hold'),/Проверить срок/);
+});
+
+test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', async t => {
+  const calls = [];
+  const {db,post,get} = await open(t,'on', async req => {
+    calls.push(req.url);
+    if (req.url.includes('ggml-org')) return new Response(null,{status:429});
+    if (req.url.includes('ollama')) return Response.json([
+      {tag_name:'v1',html_url:'https://github.com/ollama/ollama/releases/tag/v1',published_at:'2026-01-01T00:00:00Z'},
+      {prerelease:true}, {draft:true}
+    ]);
+    return new Response(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Results</title><entry><id>http://arxiv.org/abs/2601.01234v2</id>
+      <title> Test &amp; models </title><published>2026-01-01T00:00:00Z</published></entry></feed>`);
+  });
+  const poll = () => post({action:'collect',url:'https://untrusted.example'});
+  assert.equal((await poll()).status,303);
+  await poll();
+  assert.equal(calls.length,3);
+  assert.ok(calls.every(s=>['api.github.com','export.arxiv.org'].includes(new URL(s).hostname)));
+  const brief = await get();
+  assert.match(brief,/HTTP 429/);
+  assert.match(brief,/https:\/\/arxiv.org\/abs\/2601.01234/);
+  assert.match(brief,/Test &amp; models/);
+  assert.match(brief,/ollama\/ollama · v1/);
+  await db.prepare('UPDATE sources SET attempted=0').run();
+  await poll();
+  assert.equal(calls.length,6);
+  assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,2);
+  assert.equal((await db.prepare('SELECT sum(added) n FROM sources').first()).n,0);
+});

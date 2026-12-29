@@ -1,5 +1,6 @@
 // Exercise the real form after the authentication boundary. Chrome supplies
 // the request headers. Use disposable D1 and a loopback-only test server.
+import { checkDesk } from './desk-browser.js';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -67,6 +68,7 @@ try {
   assert.deepEqual(posts, [{origin, status:303}, {origin, status:303}]);
   assert.equal((await DB.prepare("SELECT previous FROM trials WHERE label='B'").first()).previous, receipt);
   console.log('Chrome passed: baseline, follow-up, receipt chain and reload.');
+  await checkDesk(browser);
 } finally {
   await browser?.close();
   server.close();

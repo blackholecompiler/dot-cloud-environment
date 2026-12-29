@@ -1,0 +1,139 @@
+import policy from '../editorial/handbook.md';
+import { collect, lead, link } from './sources.js';
+import { pairing, desk } from './view.js';
+
+const cookieName = '__Host-curio';
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+async function digest(text) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+}
+
+function reply(status, message, headers = {}) {
+  return new Response(message, { status, headers: {
+    'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin',
+    'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    ...headers
+  }});
+}
+const html = { 'Content-Type': 'text/html; charset=utf-8' };
+const back = path => reply(303, null, { Location: path });
+
+function field(s, max) {
+  if (typeof s !== 'string' || !s.trim() || s.length > max) throw Error('field');
+  return s.trim();
+}
+
+function review(row) {
+  const { id, version, state, reason } = row;
+  if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(version) || version < 0 ||
+      !['hold','skip','draft'].includes(state)) throw Error('review');
+  const item = { id, version, state, reason: field(reason, 400) };
+  if (state === 'draft') {
+    item.event = field(row.event, 100).toLowerCase();
+    item.body = field(row.body, 3000);
+    item.evidence = link(row.evidence);
+    item.media = row.media ? link(row.media) : null;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event) ||
+        !/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
+        !/[а-яё]/i.test(item.body) || /https?:\/\//i.test(item.body)) throw Error('draft');
+  }
+  return item;
+}
+
+async function submit(db, rows, revision, path) {
+  if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Ожидается массив до 10 решений.');
+  let items;
+  try { items = rows.map(review); }
+  catch { return reply(400, 'Проверьте поля. В черновике нужны значок, жирный заголовок, русский текст и отдельная ссылка на источник.'); }
+  const ids = [...new Set(items.map(r => r.id))];
+  if (ids.length !== items.length) return reply(400, 'Повтор номера в одном запросе.');
+  const key = await digest(JSON.stringify([revision, items]));
+  const replay = () => db.prepare('SELECT digest FROM submissions WHERE digest=?').bind(key).first();
+  if (await replay()) return back(path + '?saved=' + items.length);
+  if (ids.length) {
+    const found = await db.prepare('SELECT count(*) AS n FROM leads WHERE id IN (' + ids.map(() => '?').join(',') + ')')
+      .bind(...ids).first();
+    if (found.n !== ids.length) return reply(409, 'Материал не найден. Обновите список.');
+  }
+  // The CHECK constraint rejects -1 and rolls back the entire batch on a stale edit.
+  const statements = items.map(r => db.prepare(`UPDATE leads SET
+    version=CASE WHEN version=? THEN version+1 ELSE -1 END,
+    state=?, reason=?, event=?, evidence=?, body=?, media=?, handbook=?, reviewed=unixepoch()
+    WHERE id=?`).bind(r.version, r.state, r.reason, r.event ?? null, r.evidence ?? null,
+      r.body ?? null, r.media ?? null, revision, r.id));
+  statements.push(db.prepare('INSERT INTO submissions(digest,handbook,count) VALUES(?,?,?)')
+    .bind(key, revision, items.length));
+  try { await db.batch(statements); }
+  catch (error) {
+    if (await replay()) return back(path + '?saved=' + items.length);
+    if (/constraint/i.test(error.message)) return reply(409, 'Список изменился или событие уже есть. Пакет не сохранён. Обновите список.');
+    throw error;
+  }
+  return back(path + '?saved=' + items.length);
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!['/', '/brief'].includes(path)) return reply(404, 'Unknown route.');
+  if (url.protocol !== 'https:') return reply(403, 'HTTPS required.');
+  if (!['GET','POST'].includes(request.method)) return reply(405, 'Use GET or POST.');
+  const post = request.method === 'POST';
+  if (post && request.headers.get('Origin') !== url.origin) return reply(403, 'Unexpected origin.');
+  const token = request.headers.get('Cookie')?.split(';').map(s => s.trim())
+    .find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+  const known = /^[0-9a-f]{64}$/.test(token);
+  const session = known ? token : hex(crypto.getRandomValues(new Uint8Array(32)));
+  const fingerprint = await digest(url.origin + '/' + session);
+  const db = env.DB;
+  if (!known || !await db.prepare('SELECT 1 FROM editors WHERE fingerprint=? AND expires>unixepoch()')
+    .bind(fingerprint).first()) {
+    if (post) return reply(403, 'Browser not approved.');
+    const extra = known ? {} : { 'Set-Cookie': cookieName + '=' + session + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=172800' };
+    return reply(200, pairing(fingerprint), { ...html, ...extra });
+  }
+  const revision = (await digest(policy)).slice(0, 16);
+  const enabled = env.COLLECT === 'on';
+  if (!post) return reply(200, await desk(db, url, policy, revision, enabled), html);
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
+    return reply(415, 'Use the form.');
+  const size = Number(request.headers.get('Content-Length'));
+  if (!Number.isSafeInteger(size) || size < 1 || size > 131072) return reply(413, 'Invalid size.');
+  const form = new URLSearchParams(await request.text());
+  if (form.get('revision') !== revision) return reply(409, 'Правила обновились. Обновите страницу.');
+  switch (form.get('action')) {
+    case 'collect':
+      if (!enabled) return reply(403, 'Collection disabled.');
+      await collect(db);
+      return back(path);
+    case 'add': {
+      let statement;
+      try { statement = lead(db, 'Вручную', form.get('title'), form.get('url')); }
+      catch { return reply(400, 'Проверьте название и ссылку HTTPS.'); }
+      const result = await statement.run();
+      return back(path + '?added=' + result.meta.changes);
+    }
+    case 'review': {
+      const row = Object.fromEntries(form);
+      return submit(db, [{ ...row, id: Number(row.id), version: Number(row.version) }], revision, path);
+    }
+    case 'batch': {
+      let rows;
+      try { rows = JSON.parse(form.get('rows')); }
+      catch { return reply(400, 'Проверьте JSON.'); }
+      return submit(db, rows, revision, path);
+    }
+    default: return reply(400, 'Unknown action.');
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    try { return await handle(request, env); }
+    catch { return reply(503, 'Редакция временно недоступна. Проверьте сохранённые решения перед повтором.'); }
+  },
+  async scheduled(_event, env) {
+    if (env.COLLECT === 'on') await collect(env.DB);
+  }
+};
