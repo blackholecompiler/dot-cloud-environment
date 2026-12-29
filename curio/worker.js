@@ -1,3 +1,5 @@
+import { webhook } from './telegram.js';
+import { paused } from './assistant.js';
 import policy from '../editorial/handbook.md';
 import { collect, lead, link } from './sources.js';
 import { pairing, desk } from './view.js';
@@ -76,8 +78,9 @@ async function submit(db, rows, revision, path) {
 async function handle(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
-  if (!['/', '/brief'].includes(path)) return reply(404, 'Unknown route.');
   if (url.protocol !== 'https:') return reply(403, 'HTTPS required.');
+  if (path === '/telegram') return webhook(request,env);
+  if (!['/', '/brief'].includes(path)) return reply(404, 'Unknown route.');
   if (!['GET','POST'].includes(request.method)) return reply(405, 'Use GET or POST.');
   const post = request.method === 'POST';
   if (post && request.headers.get('Origin') !== url.origin) return reply(403, 'Unexpected origin.');
@@ -102,6 +105,8 @@ async function handle(request, env) {
   if (!Number.isSafeInteger(size) || size < 1 || size > 131072) return reply(413, 'Invalid size.');
   const form = new URLSearchParams(await request.text());
   if (form.get('revision') !== revision) return reply(409, 'Правила обновились. Обновите страницу.');
+  if (form.get('action') !== 'add' && await paused(db))
+    return reply(423, 'Редакция на паузе. Ссылки по-прежнему можно добавлять.');
   switch (form.get('action')) {
     case 'collect':
       if (!enabled) return reply(403, 'Collection disabled.');
@@ -134,6 +139,6 @@ export default {
     catch { return reply(503, 'Редакция временно недоступна. Проверьте сохранённые решения перед повтором.'); }
   },
   async scheduled(_event, env) {
-    if (env.COLLECT === 'on') await collect(env.DB);
+    if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);
   }
 };
