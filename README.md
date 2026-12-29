@@ -2,9 +2,9 @@
 
 A Russian-language Telegram news editor for people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
-**Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys only the original session experiment from main. Telegram and scheduled research remain disconnected.
+**Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys only the original session experiment from main. [Private Telegram controls](docs/telegram.md) are implemented but disabled by default. Scheduled research and channel publishing remain disconnected.
 
-See [Dot’s review instructions](dot/curio.md) for a sample batch.
+Use the [private chat guide](docs/telegram.md) for forwarding, draft review, optional feedback and pause controls. See [Dot’s review instructions](dot/curio.md) for a sample batch.
 
 ## First experiment
 

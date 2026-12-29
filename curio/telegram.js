@@ -122,9 +122,18 @@ export async function webhook(request, env) {
   if (request.method!=='POST') return empty(405);
   if (!authentic(request,env.TG_WEBHOOK_SECRET)) return empty(403);
   if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return empty(415);
-  const size = Number(request.headers.get('content-length'));
-  if (!positive(size) || size>131072) return empty(413);
-  const update = await request.json().catch(()=>null);
+  const limit = 131072;
+  if (!request.body || Number(request.headers.get('content-length'))>limit) return empty(413);
+  // A proxy can stream a request without a Content-Length header.
+  const decoder = new TextDecoder();
+  let bytes = 0, raw = '';
+  for await (const chunk of request.body) {
+    if ((bytes += chunk.byteLength) > limit) return empty(413);
+    raw += decoder.decode(chunk, {stream:true});
+  }
+  let update;
+  try { update = JSON.parse(raw + decoder.decode()); }
+  catch { return empty(400); }
   if (!positive(update?.update_id)) return empty(400);
   const cb = update.callback_query;
   const message = cb ? cb.message : update.message;

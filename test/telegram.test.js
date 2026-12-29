@@ -53,12 +53,25 @@ test('disabled without private bindings',async t=>{
   assert.equal(await send(1,msg('/status')),null);
 });
 
+test('malformed, unsupported and oversized webhook payloads leave no receipts',async t=>{
+  const {request,db} = await setup(t);
+  const post = (body,type='application/json') => request('/telegram',{method:'POST',body,
+    headers:{'Content-Type':type,'X-Telegram-Bot-Api-Secret-Token':secret}});
+  assert.equal((await post('{')).status,400);
+  assert.equal((await post('{}','text/plain')).status,415);
+  assert.equal((await post('x'.repeat(131073))).status,413);
+  assert.equal((await db.prepare('SELECT count(*) n FROM handled').first()).n,0);
+});
+
 test('wrong secret, wrong sender, wrong chat and group callbacks cannot reach owner data',async t=>{
   const {db,send} = await setup(t);
   await send(1,msg('/pause'),'x'.repeat(secret.length));
   for (const bad of [{from:{id:99}},{chat:{type:'private',id:99}},{chat:{...chat,type:'group'}},
     {business_connection_id:'x'}]) assert.equal(await send(2,msg('/pause',bad)),null);
   assert.equal(await send(3,tap('vote:1:1:like',{id:99})),null);
+  const group = tap('vote:1:1:like');
+  group.callback_query.message.chat = {type:'supergroup',id:-99};
+  assert.equal(await send(3,group),null);
   assert.equal((await db.prepare('SELECT count(*) n FROM handled').first()).n,0);
   assert.equal((await db.prepare('SELECT paused FROM controls').first()).paused,0);
   const a = await send(4,msg('/start'));

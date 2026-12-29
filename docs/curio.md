@@ -1,6 +1,6 @@
 # Curio · draft pilot
 
-This is a separate Worker and database. It has no Telegram bindings or publishing routes. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. Only the original trial has a deployment job.
+This is a separate Worker and database. The [owner chat](telegram.md) is disabled without private bindings. It has no channel delivery route. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. Only the original trial has a deployment job.
 
 ## What to try
 
@@ -12,7 +12,7 @@ This is a separate Worker and database. It has no Telegram bindings or publishin
 
 ## Source registry
 
-The fixed [registry](../curio/sources.js) accepts no input URLs from editors. The pilot stores metadata only. It never follows redirects or downloads linked papers, assets, forwarded pages or media. Source checks record attempt time, last success, latest outcome and new count. Failed sources retain prior leads and last success. Refresh is rate limited across editors using D1.
+The fixed [collector registry](../curio/sources.js) accepts no input URLs from editors. The pilot stores metadata only. It never follows redirects or downloads linked papers, assets, forwarded pages or media. Source checks record attempt time, last success, latest outcome and new count. Failed sources retain prior leads and last success. Refresh is rate limited across editors using D1.
 
 | Source | Scope per check | Minimum interval | Access and limits |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ This is a sample. Releases outside the window and research between polls can be 
 
 ## Isolated setup for a future owner-approved trial
 
-1. Use a separate empty D1 database. Apply [the schema](../curio/migrations/0001_desk.sql) there only. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
+1. Use a separate empty D1 database. Apply [the desk schema](../curio/migrations/0001_desk.sql) and [private controls](../curio/migrations/0002_private.sql) there in order. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
 2. Serve the Worker with collection off. Compare the 64-character browser ID with the intended editor. Approve only that ID in the new database with a short expiry. The browser cookie has a fixed 48-hour maximum. Never paste the cookie or give Dot database access.
 3. Use synthetic leads first. Test replay, concurrent edits, expiry and revocation. Check that the pairing page reveals no leads, and a submitted stale form returns 403. Revoke by expiring the matching editors row. Before storing private preferences or connecting a bot, separately review access lifetime, recovery, storage retention and audit needs.
 4. After confirming source access, set the private variable `COLLECT` to `on` for one manual collection. Verify real response sizes, rate limits, fields, source timestamps and relevance. The scheduled handler remains dormant without a configured trigger. A scheduled collector and a scheduled Dot review are separate decisions.
