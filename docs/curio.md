@@ -1,0 +1,33 @@
+# Curio · draft pilot
+
+This is a separate Worker and database. It has no Telegram bindings or publishing routes. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. Only the original trial has a deployment job.
+
+## What to try
+
+- **/** is the Russian review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media is a reference link only.
+- **/brief** shows ten records at a time, recent draft keys, source coverage, the revision of the bundled handbook and a batch form. See the [editor instructions](../dot/curio.md). Check the first page again after a save because records move between tabs.
+- A draft needs a supported emoji, bold headline, Russian copy and a separate primary URL. The desk checks structure. Dot is responsible for facts, originality, matching related events, timeliness, language and editorial judgment. An editor can still assign different keys to the same event.
+- A URL is deduplicated after removing fragments and common campaign parameters. A changed story at an identical URL needs editorial review. This version does not detect edits to an existing page. Avoid links containing secrets, signed downloads or personal identifiers.
+- A unique event key prevents concurrent drafts for the same event. Each decision carries a handbook hash and a version. Stale submissions roll back the batch. Identical retries return the saved result. Empty checks with the same revision share a receipt.
+
+## Source registry
+
+The fixed [registry](../curio/sources.js) accepts no input URLs from editors. The pilot stores metadata only. It never follows redirects or downloads linked papers, assets, forwarded pages or media. Source checks record attempt time, last success, latest outcome and new count. Failed sources retain prior leads and last success. Refresh is rate limited across editors using D1.
+
+| Source | Scope per check | Minimum interval | Access and limits |
+| --- | --- | --- | --- |
+| Ollama and llama.cpp | Up to five recent releases each, excluding drafts and prereleases | 30 minutes per repository | [Public Releases API](https://docs.github.com/en/rest/releases/releases#list-releases) · [API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) |
+| arXiv cs.AI | Ten most recent submissions, title, first submission date and abstract page link | Six hours | [Atom API](https://info.arxiv.org/help/api/user-manual.html) · [metadata terms](https://info.arxiv.org/help/api/tou.html) |
+
+This is a sample. Releases outside the window and research between polls can be missed. Respect the shared arXiv request limit across any other clients. Keep community sites and social networks as manual discovery leads until access and reuse rules are reviewed. A failure is a gap in coverage. Never infer a quiet day from a failed check.
+
+## Isolated setup for a future owner-approved trial
+
+1. Use a separate empty D1 database. Apply [the schema](../curio/migrations/0001_desk.sql) there only. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
+2. Serve the Worker with collection off. Compare the 64-character browser ID with the intended editor. Approve only that ID in the new database with a short expiry. The browser cookie has a fixed 48-hour maximum. Never paste the cookie or give Dot database access.
+3. Use synthetic leads first. Test replay, concurrent edits, expiry and revocation. Check that the pairing page reveals no leads, and a submitted stale form returns 403. Revoke by expiring the matching editors row. Before storing private preferences or connecting a bot, separately review access lifetime, recovery, storage retention and audit needs.
+4. After confirming source access, set the private variable `COLLECT` to `on` for one manual collection. Verify real response sizes, rate limits, fields, source timestamps and relevance. The scheduled handler remains dormant without a configured trigger. A scheduled collector and a scheduled Dot review are separate decisions.
+
+## CI
+
+GitHub Actions runs the existing trial suite, both Wrangler dry builds, Worker tests with intercepted source responses, and a mobile Chrome pass backed by disposable D1. No live feed, owner account, Cloudflare credential or local installation is required for verification.

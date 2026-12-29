@@ -1,8 +1,10 @@
-# dot-cloud-environment
+# Curio
 
 A Russian-language Telegram news editor for people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
-**Status** · Worker prototype for testing browser sessions. GitHub Actions checks the code and deploys the isolated trial from main. Telegram publishing and scheduled research are still planned.
+**Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys only the original session experiment from main. Telegram and scheduled research remain disconnected.
+
+See [Dot’s review instructions](dot/curio.md) for a sample batch.
 
 ## First experiment
 
@@ -21,7 +23,8 @@ Can a scheduled Dot task reopen a protected page, read yesterday’s test record
 ## Planned rollout
 
 1. Test browser access to a Cloudflare Worker with a disposable D1 database.
-2. Trial posts and feedback in an owner-only Telegram chat.
-3. Enable one channel after checking retries, pause controls and recovery from expired sessions.
+2. Evaluate coverage and draft quality in the isolated review desk.
+3. Trial posts and feedback in an owner-only Telegram chat.
+4. Enable one channel after checking retries, pause controls and recovery from expired sessions.
 
 The design targets Cloudflare’s free tier and avoids routine delegation to Codex. Both cost and reliability need validation under real workloads.

@@ -1,17 +1,18 @@
 import { readFile } from 'node:fs/promises';
-import { Miniflare } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 
 export const host = 'https://desk.example';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 export async function fixture(collect = 'off', outboundService = () => new Response(null, { status: 500 })) {
-  const mf = new Miniflare({
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    cf: false,
     compatibilityDate: '2026-01-15', modules: [
       ...['worker','view','sources'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
       { type:'Text', path:'editorial/handbook.md' }
     ],
     bindings: { COLLECT: collect }, d1Databases: ['DB'], outboundService
-  });
+  }));
   const db = await mf.getD1Database('DB');
   const sql = await read('curio/migrations/0001_desk.sql');
   await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
