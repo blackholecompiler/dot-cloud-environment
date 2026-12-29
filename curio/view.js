@@ -1,3 +1,4 @@
+import { trialHour } from './trial.js';
 import { context, paused } from './assistant.js';
 import { sources } from './sources.js';
 
@@ -61,7 +62,7 @@ function card(r, rev) {
     <button>Save decision</button></form></details></article>`;
 }
 
-export async function desk(db, url, policy, rev, enabled) {
+export async function desk(db, url, policy, rev, enabled, env = {}) {
   const q = url.searchParams;
   const brief = url.pathname === '/brief';
   const state = Object.hasOwn(states, q.get('state')) ? q.get('state') : 'new';
@@ -91,7 +92,7 @@ export async function desk(db, url, policy, rev, enabled) {
       esc(row.state) + ' · +' + row.added + ' · ' + time(row.attempted) + '<br>Last success ' + time(row.succeeded)
       : 'Never checked') + '</small></p>';
   }).join('') + (enabled ? form('collect', rev) + '<button>Check sources</button></form>' :
-    '<small>Collection off</small>');
+    (trialHour(env) !== null ? '<small>Timed collection active · automatic checks only</small>' : '<small>Collection off</small>'));
   const notice = q.has('added') ? (q.get('added') === '1' ? 'Added to inbox' : 'This link is already in Curio') :
     /^\d{1,2}$/.test(q.get('saved')) ? 'Decisions saved · ' + q.get('saved') : '';
   const top = (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;

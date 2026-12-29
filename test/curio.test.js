@@ -105,3 +105,36 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,2);
   assert.equal((await db.prepare('SELECT sum(added) n FROM sources').first()).n,0);
 });
+
+test('bounded trial claims 48 half hours once, records pauses and failures, stops at expiry', async t=>{
+  const {collectSlot,trialHour,trialReport} = await import('../curio/trial.js');
+  const app = await fixture();
+  t.after(()=>app.close());
+  const db=app.db;
+  const start = Date.UTC(2025,0,1,1);
+  const env = {DB:db,CURIO_TRIAL_UTC:new Date(start).toISOString()};
+  const half = 1800000;
+  let calls = 0;
+  const run = async () => [{name:'test',state:++calls===1 ? 'HTTP 429' : 'ok'}];
+  const check = (i,time=start+i*half) => collectSlot(env,start+i*half,time,run);
+  await check(-1);
+  await check(0,start+half);
+  await check(48);
+  await check(0,start+365*86400000);
+  await collectSlot({DB:db},start,start,run);
+  assert.equal(calls,0);
+  await Promise.all([check(0),check(0)]);
+  assert.equal(calls,1);
+  await db.prepare('UPDATE controls SET paused=1').run();
+  await check(1);
+  await db.prepare('UPDATE controls SET paused=0').run();
+  for(let i=2;i<48;i++) await check(i);
+  assert.equal(calls,47);
+  assert.equal(trialHour(env,start+47*half),23);
+  assert.equal(trialHour(env,start+48*half),null);
+  const report = await trialReport(db,env);
+  assert.match(report,/48\/48/);
+  assert.match(report,/Partial · 1/);
+  assert.match(report,/Paused · 1/);
+  assert.match(report,/OK · 46/);
+});

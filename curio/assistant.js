@@ -55,6 +55,7 @@ const help = [
   '/drafts — review and rate drafts',
   '/missed — review holds and skips, give feedback or request another look',
   '/examples — browse your selection feedback',
+  '/trial — check the 24-hour trial',
   '/status — check queue and pause status',
   '/sources — check sources',
   '/stats — ratings',

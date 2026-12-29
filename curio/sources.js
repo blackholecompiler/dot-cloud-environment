@@ -88,7 +88,7 @@ async function poll(db, feed) {
   const claim = await db.prepare(`INSERT INTO sources(name,attempted,state) VALUES(?,unixepoch(),'checking')
     ON CONFLICT(name) DO UPDATE SET attempted=unixepoch(),state='checking',added=0
     WHERE attempted <= unixepoch()-? RETURNING attempted`).bind(feed.name, feed.seconds).first();
-  if (!claim) return;
+  if (!claim) return {name:feed.name,state:'cooldown'};
   let state = 'unavailable';
   try {
     const response = await fetch(feed.url, {
@@ -107,12 +107,16 @@ async function poll(db, feed) {
     const added = results.reduce((n, item) => n + item.meta.changes, 0);
     await db.prepare("UPDATE sources SET succeeded=unixepoch(), state='ok', added=? WHERE name=?")
       .bind(added, feed.name).run();
+    return {name:feed.name,state:'ok',added};
   } catch (error) {
     if (state === 'unavailable' && error.name === 'TimeoutError') state = 'timeout';
     await db.prepare('UPDATE sources SET state=? WHERE name=?').bind(state, feed.name).run();
+    return {name:feed.name,state};
   }
 }
 
 export async function collect(db) {
-  for (const feed of sources) await poll(db, feed);
+  const results = [];
+  for (const feed of sources) results.push(await poll(db, feed));
+  return results;
 }

@@ -283,3 +283,18 @@ test('draft ratings are visible, current on demand and isolated by revision',asy
   assert.doesNotMatch((await send(15,msg('/drafts'))).text,/Useful|Rewrite/);
   assert.equal((await db.prepare('SELECT count(*) n FROM feedback WHERE version=1').first()).n,2);
 });
+
+test('trial status is private, empty reviews count once per hour, manual polling stays off',async t=>{
+  const start = new Date();
+  start.setUTCMinutes(0,0,0);
+  const {send,editor} = await setup(t,{TG_OWNER_ID:String(owner),TG_WEBHOOK_SECRET:secret,
+    CURIO_TRIAL_UTC:start.toISOString()});
+  const {brief,submit} = await editor();
+  assert.match(await brief(),/Timed collection active/);
+  assert.equal((await submit('collect')).status,403);
+  assert.equal((await submit('batch',[])).status,303);
+  assert.equal((await submit('batch',[])).status,303);
+  assert.equal(await send(1,msg('/trial',{from:{id:99}})),null);
+  assert.match((await send(2,msg('/trial'))).text,/Saved batches · 1   Quiet · 1/);
+  assert.match((await send(3,msg('/status'))).text,/Collection setting · on/);
+});

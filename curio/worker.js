@@ -1,3 +1,4 @@
+import { collectSlot, trialHour, windowStart } from './trial.js';
 import { webhook } from './telegram.js';
 import { paused } from './assistant.js';
 import policy from '../editorial/handbook.md';
@@ -47,14 +48,16 @@ function review(row) {
   return item;
 }
 
-async function submit(db, rows, revision, path) {
+async function submit(db, rows, revision, path, quietSlot = null) {
   if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
   let items;
   try { items = rows.map(review); }
   catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
   const ids = [...new Set(items.map(r => r.id))];
   if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
-  const key = await digest(JSON.stringify([revision, items]));
+  // A quiet review gets a separate receipt each trial hour. Replays within it remain idempotent.
+  const receipt = !items.length && quietSlot !== null ? [revision,items,quietSlot] : [revision,items];
+  const key = await digest(JSON.stringify(receipt));
   const replay = () => db.prepare('SELECT digest FROM submissions WHERE digest=?').bind(key).first();
   if (await replay()) return back(path + '?saved=' + items.length);
   if (ids.length) {
@@ -107,7 +110,7 @@ async function handle(request, env) {
   }
   const revision = (await digest(policy)).slice(0, 16);
   const enabled = env.COLLECT === 'on';
-  if (!post) return reply(200, await desk(db, url, policy, revision, enabled), html);
+  if (!post) return reply(200, await desk(db, url, policy, revision, enabled, env), html);
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
     return reply(415, 'Use the form.');
   const size = Number(request.headers.get('Content-Length'));
@@ -136,7 +139,8 @@ async function handle(request, env) {
       let rows;
       try { rows = JSON.parse(form.get('rows')); }
       catch { return reply(400, 'Check the JSON syntax.'); }
-      return submit(db, rows, revision, path);
+      const hour = trialHour(env);
+      return submit(db, rows, revision, path, hour === null ? null : windowStart(env) + hour*3600000);
     }
     default: return reply(400, 'Unknown action.');
   }
@@ -147,7 +151,8 @@ export default {
     try { return await handle(request, env); }
     catch { return reply(503, 'Curio is temporarily unavailable. Check your saved decisions before trying again.'); }
   },
-  async scheduled(_event, env) {
+  async scheduled(event, env) {
+    if (env.CURIO_TRIAL_UTC) return collectSlot(env,event.scheduledTime);
     if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);
   }
 };

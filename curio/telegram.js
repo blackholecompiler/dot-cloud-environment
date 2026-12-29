@@ -1,3 +1,4 @@
+import { trialReport, trialHour } from './trial.js';
 import { answer, labels, savedRatings } from './assistant.js';
 import { lead, link } from './sources.js';
 
@@ -196,7 +197,9 @@ export async function webhook(request, env) {
   if (!result) return empty();
   if (cb) return json({method:'answerCallbackQuery',callback_query_id:cb.id,
     text:await plan.notice(result.changed),show_alert:plan.alert === true});
-  const reply = plan.notice ? plan.notice(result.changed) : await answer(db,plan.command,env.COLLECT==='on');
+  const reply = plan.notice ? plan.notice(result.changed) :
+    plan.command === '/trial' ? await trialReport(db,env) :
+    await answer(db,plan.command,env.COLLECT==='on' || trialHour(env) !== null);
   return json({method:'sendMessage',chat_id:owner,protect_content:false,link_preview_options:{is_disabled:true},
     ...(typeof reply==='string' ? {text:reply} : reply)});
 }
