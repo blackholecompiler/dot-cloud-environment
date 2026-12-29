@@ -16,7 +16,7 @@ The fixed [registry](../curio/sources.js) accepts no input URLs from editors. Th
 
 | Source | Scope per check | Minimum interval | Access and limits |
 | --- | --- | --- | --- |
-| Ollama and llama.cpp | Up to five recent releases each, excluding drafts and prereleases | 30 minutes per repository | [Public Releases API](https://docs.github.com/en/rest/releases/releases#list-releases) · [API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) |
+| [Ollama](https://github.com/ollama/ollama/releases), [OpenCode](https://github.com/anomalyco/opencode/releases) and [ComfyUI](https://github.com/Comfy-Org/ComfyUI/releases) | Up to five recent releases each, excluding drafts and prereleases | 30 minutes per repository | [Public Releases API](https://docs.github.com/en/rest/releases/releases#list-releases) · [API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) |
 | arXiv cs.AI | Ten most recent submissions, title, first submission date and abstract page link | Six hours | [Atom API](https://info.arxiv.org/help/api/user-manual.html) · [metadata terms](https://info.arxiv.org/help/api/tou.html) |
 
 This is a sample. Releases outside the window and research between polls can be missed. Respect the shared arXiv request limit across any other clients. Keep community sites and social networks as manual discovery leads until access and reuse rules are reviewed. A failure is a gap in coverage. Never infer a quiet day from a failed check.

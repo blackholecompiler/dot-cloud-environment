@@ -6,7 +6,7 @@ const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 export async function fixture(collect = 'off', outboundService = () => new Response(null, { status: 500 })) {
   const mf = new Miniflare(convertV4MiniflareOptions({
-    cf: false,
+    cf: false, host: '127.0.0.1', https: true,
     compatibilityDate: '2026-01-15', modules: [
       ...['worker','view','sources'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
       { type:'Text', path:'editorial/handbook.md' }
@@ -19,5 +19,5 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();
   const request = (path, init = {}) => mf.dispatchFetch(host + path, {redirect:'manual', ...init});
-  return { db, request, approve, revoke, close: () => mf.dispose() };
+  return { origin: (await mf.ready).origin, db, request, approve, revoke, close: () => mf.dispose() };
 }

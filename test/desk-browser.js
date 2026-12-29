@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
-import { fixture, host } from './desk-fixture.js';
+import { fixture } from './desk-fixture.js';
 
 export async function checkDesk(browser) {
   const app = await fixture();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const host = app.origin;
+  // Trust only the disposable loopback Worker's self-signed certificate in this context.
+  assert.match(host, /^https:\/\/127\.0\.0\.1:\d+$/);
+  const page = await browser.newPage({ ignoreHTTPSErrors:true, viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(8000);
   try {
     page.on('response', r => console.log('Desk browser', r.request().method(), r.status(), new URL(r.url()).pathname));
-    await page.route(host + '/**', async route => {
-      const req = route.request();
-      const url = new URL(req.url());
-      const response = await app.request(url.pathname + url.search, {
-        method:req.method(), headers:await req.allHeaders(), body:req.postDataBuffer() || undefined
-      });
-      await route.fulfill({ status:response.status, headers:Object.fromEntries(response.headers), body:await response.text() });
-    });
+    await page.route('**/*', route => new URL(route.request().url()).origin === host ? route.continue() : route.abort());
     await page.goto(host);
     await app.approve(await page.locator('code').innerText());
     await page.getByText('Проверить доступ').click();

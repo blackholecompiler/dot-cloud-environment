@@ -69,7 +69,8 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   const calls = [];
   const {db,post,get} = await open(t,'on', async req => {
     calls.push(req.url);
-    if (req.url.includes('ggml-org')) return new Response(null,{status:429});
+    if (req.url.includes('Comfy-Org')) return Response.redirect('https://untrusted.example/',302);
+    if (req.url.includes('anomalyco')) return new Response(null,{status:429});
     if (req.url.includes('ollama')) return Response.json([
       {tag_name:'v1',html_url:'https://github.com/ollama/ollama/releases/tag/v1',published_at:'2026-01-01T00:00:00Z'},
       {prerelease:true}, {draft:true}
@@ -82,16 +83,17 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   assert.equal((await poll()).status,303);
   await poll();
   const stats = await db.prepare('SELECT name,state,added FROM sources').all();
-  assert.equal(calls.length,3,JSON.stringify(stats.results));
+  assert.equal(calls.length,4,JSON.stringify(stats.results));
   assert.ok(calls.every(s=>['api.github.com','export.arxiv.org'].includes(new URL(s).hostname)));
   const brief = await get();
   assert.match(brief,/HTTP 429/);
+  assert.match(brief,/HTTP 302/);
   assert.match(brief,/https:\/\/arxiv.org\/abs\/2601.01234/);
   assert.match(brief,/Test &amp; models/);
   assert.match(brief,/ollama\/ollama · v1/);
   await db.prepare('UPDATE sources SET attempted=0').run();
   await poll();
-  assert.equal(calls.length,6);
+  assert.equal(calls.length,8);
   assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,2);
   assert.equal((await db.prepare('SELECT sum(added) n FROM sources').first()).n,0);
 });

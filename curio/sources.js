@@ -1,7 +1,7 @@
 // Only the fixed registry below can trigger outbound requests. No page crawling.
 const project = 'https://github.com/blackholecompiler/dot-cloud-environment';
 export const sources = [
-  ...['ollama/ollama', 'ggml-org/llama.cpp'].map(repo => ({
+  ...['ollama/ollama', 'anomalyco/opencode', 'Comfy-Org/ComfyUI'].map(repo => ({
     name: repo, seconds: 1800, accept: 'application/vnd.github+json',
     url: 'https://api.github.com/repos/' + repo + '/releases?per_page=5',
     parse: text => releases(repo, text)
@@ -40,7 +40,8 @@ function releases(repo, text) {
   return data.slice(0, 5).filter(r => !r.draft && !r.prerelease).map(r => {
     if (!r.html_url?.startsWith('https://github.com/' + repo + '/releases/tag/') ||
         !r.tag_name || !r.published_at) throw Error('release');
-    return [repo + ' · ' + (r.name || r.tag_name), r.html_url, Date.parse(r.published_at)/1000];
+    const label = r.name && !r.name.includes(r.tag_name) ? r.tag_name + ' · ' + r.name : r.name || r.tag_name;
+    return [repo + ' · ' + label, r.html_url, Date.parse(r.published_at)/1000];
   });
 }
 
