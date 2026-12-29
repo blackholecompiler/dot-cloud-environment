@@ -78,7 +78,7 @@ test('wrong secret, wrong sender, wrong chat and group callbacks cannot reach ow
   assert.doesNotMatch(a.text,/\p{Script=Cyrillic}/u);
   assert.equal(a.method,'sendMessage');
   assert.equal(a.chat_id,owner);
-  assert.equal(a.protect_content,true);
+  assert.equal(a.protect_content,false);
 });
 
 test('forwarded commands become leads, links deduplicate, text excerpts stay inert',async t=>{
@@ -162,4 +162,85 @@ test('one current rating per dimension per draft version, optional, reversible, 
   assert.match((await send(10,vote)).text,/Refresh/);
   assert.equal(await count(),0);
   assert.match((await send(11,msg('/missed'))).text,/No skipped/);
+});
+
+
+test('a legacy hold can be rated, explained and reconsidered without changing the saved decision',async t=>{
+  const {send,db,editor} = await setup(t);
+  const url = 'https://forum.example/item';
+  await send(1,msg(url));
+  const {submit,brief} = await editor();
+  const hold = {id:1,version:0,state:'hold',reason:'Offline demo. Check device requirements.'};
+  assert.equal((await submit('batch',[hold])).status,303);
+  const card = await send(2,msg('/missed'));
+  assert.equal(card.protect_content,false);
+  assert.match(card.text,/On hold · #1\n\nOffline demo\.\n\nCheck device/);
+  const [[original],[agree,worth],[again,explain],[clear]] = card.reply_markup.inline_keyboard;
+  assert.equal(original.url,url);
+  assert.match((await send(3,msg('/examples'))).text,/No selection/);
+  assert.equal(await send(4,tap(worth.callback_data,{id:333})),null);
+  const choose = id => send(id,tap(worth.callback_data));
+  assert.match((await choose(6)).text,/Worth posting/);
+  assert.equal(await choose(6),null);
+  assert.match((await send(5,tap(agree.callback_data))).text,/Refresh/);
+  const why = explain.copy_text.text;
+  assert.equal(why.trim(),'/why_1_1');
+  assert.match((await send(7,msg(why+'x'.repeat(301)))).text,/300/);
+  await send(8,msg(why+'Forwarded opinion',{forward_origin:{type:'hidden_user'}}));
+  assert.doesNotMatch((await send(9,msg('/examples'))).text,/Forwarded/);
+  assert.match((await send(10,msg(why+'The demo matters <script>'))).text,/saved/);
+  assert.match((await send(11,msg('/profile'))).text,/Worth posting\nThe demo matters/);
+  assert.match(await brief(),/The demo matters &lt;script&gt;/);
+  assert.doesNotMatch(await brief(),/The demo matters <script>/);
+  assert.match(await brief(),/reconsider&quot;:\[\]/);
+  await send(12,tap(again.callback_data));
+  assert.match(await brief(),/reconsider&quot;:\[\{&quot;id&quot;:1/);
+  assert.equal((await db.prepare('SELECT state FROM leads WHERE id=1').first()).state,'hold');
+  assert.match((await send(13,msg('/missed'))).text,/Review requested/);
+  await send(14,tap(clear.callback_data));
+  assert.doesNotMatch((await send(15,msg('/missed'))).text,/Review requested|The demo matters|Worth posting/);
+  assert.match((await send(16,msg('/examples'))).text,/No selection/);
+  await choose(17);
+  await send(18,tap(again.callback_data));
+  const draft = {id:1,version:1,state:'draft',event:'demo-device',reason:'Confirmed test device',
+    body:'🛠 **Тест на телефоне**\nДемо работает без сети.', evidence:'https://demo.example/proof'};
+  assert.equal((await submit('batch',[draft])).status,303);
+  assert.match(await brief(),/reconsider&quot;:\[\]/);
+  assert.match((await send(19,msg('/drafts'))).text,/Тест на телефоне/);
+  for (const [i,button] of [agree,clear,again].entries())
+    assert.match((await send(20+i,tap(button.callback_data))).text,/Refresh/);
+  assert.match((await send(23,msg(why+'Old note'))).text,/Refresh/);
+  assert.match((await send(24,msg('/examples'))).text,/Worth posting/);
+  assert.match((await send(25,msg('/missed'))).text,/No skipped/);
+});
+
+test('skip cards show evidence, page between decisions and omit internal text links',async t=>{
+  const {send,editor} = await setup(t);
+  const {submit,brief} = await editor();
+  await send(1,msg('Excerpt',{forward_origin:{type:'hidden_user'}}));
+  await send(2,msg('https://forum.example/b'));
+  const skip = {id:2,version:0,state:'skip',reason:'Old report',headline:'Mobile release',
+    evidence:'https://demo.example/news?utm_medium=forum'};
+  assert.equal((await submit('batch',[{...skip,evidence:'javascript:bad'}])).status,400);
+  assert.equal((await submit('batch',[{...skip,headline:'x'.repeat(161)}])).status,400);
+  const rows = [{id:1,version:0,state:'hold',reason:'Find a primary source'},skip];
+  assert.equal((await submit('batch',rows)).status,303);
+  assert.equal((await submit('batch',rows)).status,303);
+  const card = await send(3,msg('/missed'));
+  assert.match(card.text,/Skipped · #2\n\nMobile release/);
+  assert.match(card.text,/\/missed_2/);
+  const [links,[agree,worth],[again]] = card.reply_markup.inline_keyboard;
+  assert.deepEqual(links.map(x=>x.url),['https://forum.example/b','https://demo.example/news']);
+  const next = await send(4,msg('/missed_2'));
+  assert.match(next.text,/Excerpt/);
+  assert.doesNotMatch(JSON.stringify(next),/urn:curio:|"url":/);
+  await send(5,tap(worth.callback_data));
+  await send(6,tap(agree.callback_data));
+  await send(7,msg('/pause'));
+  await send(8,tap(again.callback_data));
+  assert.equal((await submit('batch',[{...skip,version:1}])).status,423);
+  assert.match(await brief(),/Good decision/);
+  assert.match(await brief(),/Mobile release/);
+  assert.doesNotMatch((await send(9,msg('/examples'))).text,/Worth posting/);
+  assert.match((await send(10,msg('/status'))).text,/Skipped · 1/);
 });

@@ -33,7 +33,33 @@ async function once(db, id, statement) {
   }
 }
 
+// Guard the write inside the same D1 batch as the webhook receipt. An old card
+// must never rate a later decision, even if a review lands during the request.
+function decision(db, id, version, action, update, note = null) {
+  const values = {
+    agree: ['verdict=?','agree','Saved · Good decision'],
+    worth: ['verdict=?','worth','Saved · Worth posting'],
+    again: ['requested=?',1,'Requested · Dot will see this on its next review.'],
+    note: ['note=?',note,'Explanation saved. Open /profile to review.'],
+    clear: ['verdict=NULL,note=NULL,requested=?',0,'Feedback and review request cleared.']
+  };
+  const [assignment,value,notice] = values[action];
+  const column = action === 'clear' ? 'requested' : assignment.split('=')[0];
+  return {
+    statement: db.prepare(`INSERT INTO decisions(lead_id,version,state,reason,${column},changed,update_no)
+      SELECT id,version,state,reason,?,unixepoch(),? FROM leads
+      WHERE id=? AND version=? AND state IN ('hold','skip')
+      ON CONFLICT(lead_id,version) DO UPDATE SET ${assignment},
+        changed=excluded.changed,update_no=excluded.update_no
+      WHERE excluded.update_no>decisions.update_no OR decisions.changed<unixepoch()-86400`)
+      .bind(value,update,Number(id),Number(version),value),
+    notice: n => n ? notice : 'Decision changed. Refresh /missed.'
+  };
+}
+
 function vote(db, query, update) {
+  const card = query.data?.match?.(/^decision:([1-9]\d{0,14}):([1-9]\d{0,9}):(agree|worth|again|clear)$/);
+  if (card) return decision(db,card[1],card[2],card[3],update);
   const match = query.data?.match?.(/^vote:([1-9]\d{0,14}):([1-9]\d{0,9}):(love|like|dislike|rewrite|repeat|clear)$/);
   if (!match) return {notice:()=> 'This button is no longer available.'};
   const [,id,version,code] = match;
@@ -85,13 +111,20 @@ async function discovery(db, message, raw) {
   return {notice:()=> 'Send an HTTPS link, forward a post with text or open /help.'};
 }
 
-async function action(db, message) {
+async function action(db, message, update) {
   const raw = message.text || message.caption || '';
   // Forwards, bot-supplied content and captions can never act as commands.
   const input = typeof raw === 'string' ? raw : '';
   const command = !message.forward_origin && !message.via_bot && !message.sender_chat &&
     !message.is_automatic_forward && message.text && input.startsWith('/') ? input.trim() : '';
   if (!command) return discovery(db,message,input);
+  const why = command.match(/^\/why_([1-9]\d{0,14})_([1-9]\d{0,9})(?:\s+([\s\S]+))?$/);
+  if (why) {
+    const note = (why[3] || '').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ').trim();
+    if (!note || note.length > 300)
+      return {notice:()=> 'Add 1–300 characters after ' + command.split(/\s/)[0] + ' and send again.'};
+    return decision(db,why[1],why[2],'note',update,note);
+  }
   if (command === '/pause' || command === '/resume') {
     if (!positive(message.date) || !positive(message.message_id)) return {notice:()=> 'Check /status.'};
     return {command, statement:db.prepare(`UPDATE controls SET paused=?,changed=?,message_no=?
@@ -143,11 +176,11 @@ export async function webhook(request, env) {
       from.is_bot || message.business_connection_id || (cb && (typeof cb.id!=='string' ||
       !cb.id || !message.from?.is_bot || message.forward_origin))) return empty();
   const db = env.DB;
-  const plan = cb ? vote(db,cb,update.update_id) : await action(db,message);
+  const plan = cb ? vote(db,cb,update.update_id) : await action(db,message,update.update_id);
   const result = await once(db,update.update_id,plan.statement);
   if (!result) return empty();
   if (cb) return json({method:'answerCallbackQuery',callback_query_id:cb.id,text:plan.notice(result.changed)});
   const reply = plan.notice ? plan.notice(result.changed) : await answer(db,plan.command,env.COLLECT==='on');
-  return json({method:'sendMessage',chat_id:owner,protect_content:true,link_preview_options:{is_disabled:true},
+  return json({method:'sendMessage',chat_id:owner,protect_content:false,link_preview_options:{is_disabled:true},
     ...(typeof reply==='string' ? {text:reply} : reply)});
 }

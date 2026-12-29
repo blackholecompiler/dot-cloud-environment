@@ -10,11 +10,22 @@ The private chat is the owner's everyday interface. Controls, feedback labels an
 4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Clear ratings** to clear that version. A fresh edit gets a fresh set of buttons. Ratings are context for future selection. No model is trained.
 5. Check `/missed` for holds and skips, `/profile` for current preferences, `/stats` for ratings across versions, `/status` for the queue and `/sources` for coverage. Send `/pause` to block new collection and review submissions. Reading, feedback and incoming leads remain available. Already running work can finish. `/resume` reopens the desk. Neither command can enable Telegram publishing.
 
+## Missed stories
+
+Open /missed for one held or skipped item at a time. Use the numbered links to navigate. A review headline takes priority. Older bare links use the decision summary. The original link and a separate evidence link appear when available. New private replies can be copied and forwarded. Earlier protected messages stay protected.
+
+- **Good decision** endorses the hold or skip. **Worth posting** flags a missed angle. Either replaces the previous judgment for this version.
+- **Explain · Copy** copies an item-specific command. Paste it, add a space and up to 300 characters of explanation, then send. A note can stand alone. Forwarded commands never change feedback.
+- **Reconsider** adds the item to the paired editor’s next pass. It leaves the decision intact and starts no work. **Clear feedback and request** removes the vote, explanation and request for this version. Reopen /missed to refresh the card.
+- /profile includes two recent selection examples. /examples shows the history four at a time. The brief shows eight recent examples and up to ten outstanding requests. A new review retires the request. Earlier feedback remains as history in D1. No response is neutral. Decisions and feedback are private. Never paste examples into a public issue or search.
+
+For an existing two-migration installation, apply only [0003_decisions.sql](../curio/migrations/0003_decisions.sql) before deploying the new code. The additional table needs no backfill.
+
 ## Deployment boundary
 
 The route is off in the repository configuration. No bot token, private identifier, webhook credential, deployment or schedule is included. Only enable after approving a separate Curio deployment. Use a dedicated test bot without channel privileges. Rotate any credentials previously disclosed in chat. Check its current webhook before replacing anything. A bot can have an existing consumer that relies on polling.
 
-- Follow the [isolated setup](curio.md) and apply both Curio migrations in order. Never bind the session trial database. Keep one owner per database.
+- Follow the [isolated setup](curio.md) and apply all three Curio migrations in order. Never bind the session trial database. Keep one owner per database.
 - Store two private bindings on the new Worker. `TG_OWNER_ID` is the positive decimal Telegram user ID of the owner, which must also match the private chat. `TG_WEBHOOK_SECRET` is an independent random value, 32–256 characters from the Bot API's allowed alphabet. Keep both out of Git, logs and chat. Anyone with the webhook secret could impersonate Telegram. Disable the route and rotate it if exposed.
 - Use the bot token only in a trusted setup environment to [register the webhook](https://core.telegram.org/bots/api#setwebhook) at the Worker HTTPS path `/telegram`. Supply the matching secret_token, allowed_updates of message and callback_query, and max_connections of 1 for the pilot. Do not discard pending updates. Disable access by removing the private bindings and unregistering the webhook. Check for an existing integration first.
 - This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives one private sendMessage or answerCallbackQuery. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.

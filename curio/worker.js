@@ -31,6 +31,10 @@ function review(row) {
   if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(version) || version < 0 ||
       !['hold','skip','draft'].includes(state)) throw Error('review');
   const item = { id, version, state, reason: field(reason, 400) };
+  if (state !== 'draft') {
+    if (row.headline) item.headline = field(row.headline,160).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ').trim();
+    if (row.evidence) item.evidence = link(row.evidence);
+  }
   if (state === 'draft') {
     item.event = field(row.event, 100).toLowerCase();
     item.body = field(row.body, 3000);
@@ -47,7 +51,7 @@ async function submit(db, rows, revision, path) {
   if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
   let items;
   try { items = rows.map(review); }
-  catch { return reply(400, 'Check the fields. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
+  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
   const ids = [...new Set(items.map(r => r.id))];
   if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
   const key = await digest(JSON.stringify([revision, items]));
@@ -64,6 +68,11 @@ async function submit(db, rows, revision, path) {
     state=?, reason=?, event=?, evidence=?, body=?, media=?, handbook=?, reviewed=unixepoch()
     WHERE id=?`).bind(r.version, r.state, r.reason, r.event ?? null, r.evidence ?? null,
       r.body ?? null, r.media ?? null, revision, r.id));
+  // A new version consumes the previous review request without erasing its feedback.
+  for (const r of items) if (r.state !== 'draft' && r.headline) {
+    statements.push(db.prepare(`INSERT INTO decisions(lead_id,version,state,reason,headline)
+      VALUES(?,?,?,?,?)`).bind(r.id,r.version+1,r.state,r.reason,r.headline));
+  }
   statements.push(db.prepare('INSERT INTO submissions(digest,handbook,count) VALUES(?,?,?)')
     .bind(key, revision, items.length));
   try { await db.batch(statements); }

@@ -4,7 +4,7 @@ An English-language editor for a Russian-language Telegram channel serving peopl
 
 **Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys it only from the dedicated release branch. The session experiment retains its main-branch deployment. [Private Telegram controls](docs/telegram.md) are implemented but disabled by default. Scheduled research and channel publishing remain disconnected.
 
-Use the [private chat guide](docs/telegram.md) for forwarding, draft review, optional feedback and pause controls. See [Dot’s review instructions](dot/curio.md) for a sample batch.
+Use the [private chat guide](docs/telegram.md) for forwarding, draft review, optional feedback on drafts and missed stories, reconsideration requests and pause controls. See [Dot’s review instructions](dot/curio.md) for a sample batch.
 
 ## First experiment
 

@@ -22,11 +22,15 @@ export async function checkDesk(browser) {
     await page.getByRole('button',{name:'Add to inbox',exact:true}).click();
     await page.getByText('Новый редактор').waitFor();
     await page.getByText('Review lead',{exact:true}).click();
+    await page.getByLabel('Decision headline').fill('Offline editor preview');
+    await page.getByLabel('Evidence URL').fill('https://demo.example/proof');
     await page.getByLabel('Why it matters').fill('Check the plan');
     await page.getByRole('button',{name:'Save decision',exact:true}).click();
     await page.getByText('Decisions saved · 1').waitFor();
     await page.goto(host + '/brief?state=hold');
     await page.getByText('Check the plan').first().waitFor();
+    await page.getByText('Offline editor preview',{exact:false}).first().waitFor();
+    assert.match(await page.locator('body').innerText(),/demo.example\/proof/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await page.getByLabel('JSON batch').fill('[{"id":1,"version":1,"state":"skip","reason":"Duplicate"}]');
     await app.revoke();
