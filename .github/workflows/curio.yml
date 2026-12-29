@@ -1,0 +1,59 @@
+name: Curio release
+on:
+  push:
+    branches: [deploy/curio-desk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curio-desk-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'blackholecompiler/dot-cloud-environment' && github.ref == 'refs/heads/deploy/curio-desk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run check
+      - name: Bind the existing Curio database
+        env:
+          CURIO_D1_ID: ${{ secrets.CURIO_D1_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile,writeFile } from 'node:fs/promises';
+          const id = process.env.CURIO_D1_ID;
+          const file = 'curio/wrangler.jsonc';
+          const config = JSON.parse(await readFile(file,'utf8'));
+          const [db] = config.d1_databases;
+          if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ||
+              config.name !== 'curio-desk' || config.main !== 'worker.js' ||
+              config.d1_databases.length !== 1 || db.database_name !== config.name ||
+              db.binding !== 'DB' || id === db.database_id || config.preview_urls !== false ||
+              config.routes || config.route || config.triggers || config.vars) {
+            throw Error('Check Curio release configuration and CURIO_D1_ID.');
+          }
+          db.database_id = id;
+          config.workers_dev = true;
+          await writeFile(file, JSON.stringify(config));
+          JS
+      - name: Deploy only curio-desk
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CURIO_DEPLOY_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || exit 1
+          npx --no-install wrangler deploy --config curio/wrangler.jsonc

@@ -1,6 +1,6 @@
 # Curio · draft pilot
 
-This is a separate Worker and database. The [owner chat](telegram.md) is disabled without private bindings. It has no channel delivery route. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. Only the original trial has a deployment job.
+This is a separate Worker and database. The [owner chat](telegram.md) is disabled without private bindings. It has no channel delivery route. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. The original trial deploys separately from main. Curio deploys only from the dedicated release branch.
 
 ## What to try
 
@@ -27,6 +27,12 @@ This is a sample. Releases outside the window and research between polls can be 
 2. Serve the Worker with collection off. Compare the 64-character browser ID with the intended editor. Approve only that ID in the new database with a short expiry. The browser cookie has a fixed 48-hour maximum. Never paste the cookie or give Dot database access.
 3. Use synthetic leads first. Test replay, concurrent edits, expiry and revocation. Check that the pairing page reveals no leads, and a submitted stale form returns 403. Revoke by expiring the matching editors row. Before storing private preferences or connecting a bot, separately review access lifetime, recovery, storage retention and audit needs.
 4. After confirming source access, set the private variable `COLLECT` to `on` for one manual collection. Verify real response sizes, rate limits, fields, source timestamps and relevance. The scheduled handler remains dormant without a configured trigger. A scheduled collector and a scheduled Dot review are separate decisions.
+
+## Release
+
+The Curio release workflow runs on a push to `deploy/curio-desk` in the original repository. Advance that branch only to a reviewed commit with passing checks. The job tests again, binds the existing database by UUID, enables the workers.dev address and leaves preview URLs disabled. Apply the schema in the dashboard before the first release. No D1 administration token is needed in CI.
+
+Set `CURIO_D1_ID`, the shared `CLOUDFLARE_ACCOUNT_ID` and a short-lived `CURIO_DEPLOY_TOKEN` scoped to the individual curio-desk Worker in GitHub Actions secrets. Never reuse trial credentials. Keep owner and webhook settings on the Worker. Renew the scoped deployment credential only when a release needs it.
 
 ## CI
 
