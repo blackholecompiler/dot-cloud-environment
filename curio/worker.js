@@ -1,0 +1,158 @@
+import { collectSlot, trialHour, windowStart } from './trial.js';
+import { webhook } from './telegram.js';
+import { paused } from './assistant.js';
+import policy from '../editorial/handbook.md';
+import { collect, lead, link } from './sources.js';
+import { pairing, desk } from './view.js';
+
+const cookieName = '__Host-curio';
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+async function digest(text) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+}
+
+function reply(status, message, headers = {}) {
+  return new Response(message, { status, headers: {
+    'Cache-Control': 'private, no-store', 'Referrer-Policy': 'same-origin',
+    'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex',
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+    ...headers
+  }});
+}
+const html = { 'Content-Type': 'text/html; charset=utf-8' };
+const back = path => reply(303, null, { Location: path });
+
+function field(s, max) {
+  if (typeof s !== 'string' || !s.trim() || s.length > max) throw Error('field');
+  return s.trim();
+}
+
+function review(row) {
+  const { id, version, state, reason } = row;
+  if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(version) || version < 0 ||
+      !['hold','skip','draft'].includes(state)) throw Error('review');
+  const item = { id, version, state, reason: field(reason, 400) };
+  if (state !== 'draft') {
+    if (row.headline) item.headline = field(row.headline,160).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ').trim();
+    if (row.evidence) item.evidence = link(row.evidence);
+  }
+  if (state === 'draft') {
+    item.event = field(row.event, 100).toLowerCase();
+    item.body = field(row.body, 3000);
+    item.evidence = link(row.evidence);
+    item.media = row.media ? link(row.media) : null;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event) ||
+        !/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
+        !/[\p{L}]/u.test(item.body.split('**').slice(2).join('')) || /https?:\/\//i.test(item.body)) throw Error('draft');
+  }
+  return item;
+}
+
+async function submit(db, rows, revision, path, quietSlot = null) {
+  if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
+  let items;
+  try { items = rows.map(review); }
+  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
+  const ids = [...new Set(items.map(r => r.id))];
+  if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
+  // A quiet review gets a separate receipt each trial hour. Replays within it remain idempotent.
+  const receipt = !items.length && quietSlot !== null ? [revision,items,quietSlot] : [revision,items];
+  const key = await digest(JSON.stringify(receipt));
+  const replay = () => db.prepare('SELECT digest FROM submissions WHERE digest=?').bind(key).first();
+  if (await replay()) return back(path + '?saved=' + items.length);
+  if (ids.length) {
+    const found = await db.prepare('SELECT count(*) AS n FROM leads WHERE id IN (' + ids.map(() => '?').join(',') + ')')
+      .bind(...ids).first();
+    if (found.n !== ids.length) return reply(409, 'Lead missing. Refresh the list.');
+  }
+  // The CHECK constraint rejects -1 and rolls back the entire batch on a stale edit.
+  const statements = items.map(r => db.prepare(`UPDATE leads SET
+    version=CASE WHEN version=? THEN version+1 ELSE -1 END,
+    state=?, reason=?, event=?, evidence=?, body=?, media=?, handbook=?, reviewed=unixepoch()
+    WHERE id=?`).bind(r.version, r.state, r.reason, r.event ?? null, r.evidence ?? null,
+      r.body ?? null, r.media ?? null, revision, r.id));
+  // A new version consumes the previous review request without erasing its feedback.
+  for (const r of items) if (r.state !== 'draft' && r.headline) {
+    statements.push(db.prepare(`INSERT INTO decisions(lead_id,version,state,reason,headline)
+      VALUES(?,?,?,?,?)`).bind(r.id,r.version+1,r.state,r.reason,r.headline));
+  }
+  statements.push(db.prepare('INSERT INTO submissions(digest,handbook,count) VALUES(?,?,?)')
+    .bind(key, revision, items.length));
+  try { await db.batch(statements); }
+  catch (error) {
+    if (await replay()) return back(path + '?saved=' + items.length);
+    if (/constraint/i.test(error.message)) return reply(409, 'This list changed or a draft already covers the event. Refresh the list before trying again. No changes were saved.');
+    throw error;
+  }
+  return back(path + '?saved=' + items.length);
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (url.protocol !== 'https:') return reply(403, 'HTTPS required.');
+  if (path === '/telegram') return webhook(request,env);
+  if (!['/', '/brief'].includes(path)) return reply(404, 'Unknown route.');
+  if (!['GET','POST'].includes(request.method)) return reply(405, 'Use GET or POST.');
+  const post = request.method === 'POST';
+  if (post && request.headers.get('Origin') !== url.origin) return reply(403, 'Unexpected origin.');
+  const token = request.headers.get('Cookie')?.split(';').map(s => s.trim())
+    .find(s => s.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+  const known = /^[0-9a-f]{64}$/.test(token);
+  const session = known ? token : hex(crypto.getRandomValues(new Uint8Array(32)));
+  const fingerprint = await digest(url.origin + '/' + session);
+  const db = env.DB;
+  if (!known || !await db.prepare('SELECT 1 FROM editors WHERE fingerprint=? AND expires>unixepoch()')
+    .bind(fingerprint).first()) {
+    if (post) return reply(403, 'Browser not approved.');
+    const extra = known ? {} : { 'Set-Cookie': cookieName + '=' + session + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=172800' };
+    return reply(200, pairing(fingerprint), { ...html, ...extra });
+  }
+  const revision = (await digest(policy)).slice(0, 16);
+  const enabled = !env.CURIO_TRIAL_UTC && env.COLLECT === 'on';
+  if (!post) return reply(200, await desk(db, url, policy, revision, enabled, env), html);
+  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
+    return reply(415, 'Use the form.');
+  const size = Number(request.headers.get('Content-Length'));
+  if (!Number.isSafeInteger(size) || size < 1 || size > 131072) return reply(413, 'Invalid size.');
+  const form = new URLSearchParams(await request.text());
+  if (form.get('revision') !== revision) return reply(409, 'The handbook changed. Refresh the page.');
+  if (form.get('action') !== 'add' && await paused(db))
+    return reply(423, 'Review is paused. You can still add links.');
+  switch (form.get('action')) {
+    case 'collect':
+      if (!enabled) return reply(403, 'Collection disabled.');
+      await collect(db);
+      return back(path);
+    case 'add': {
+      let statement;
+      try { statement = lead(db, 'Manual', form.get('title'), form.get('url')); }
+      catch { return reply(400, 'Check the title and HTTPS link.'); }
+      const result = await statement.run();
+      return back(path + '?added=' + result.meta.changes);
+    }
+    case 'review': {
+      const row = Object.fromEntries(form);
+      return submit(db, [{ ...row, id: Number(row.id), version: Number(row.version) }], revision, path);
+    }
+    case 'batch': {
+      let rows;
+      try { rows = JSON.parse(form.get('rows')); }
+      catch { return reply(400, 'Check the JSON syntax.'); }
+      const hour = trialHour(env);
+      return submit(db, rows, revision, path, hour === null ? null : windowStart(env) + hour*3600000);
+    }
+    default: return reply(400, 'Unknown action.');
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    try { return await handle(request, env); }
+    catch { return reply(503, 'Curio is temporarily unavailable. Check your saved decisions before trying again.'); }
+  },
+  async scheduled(event, env) {
+    if (env.CURIO_TRIAL_UTC) return collectSlot(env,event.scheduledTime);
+    if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);
+  }
+};

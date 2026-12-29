@@ -1,0 +1,14 @@
+{
+  "name": "curio-desk",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-15",
+  "workers_dev": false,
+  "preview_urls": false,
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "curio-desk",
+    "database_id": "00000000-0000-0000-0000-000000000000",
+    "migrations_dir": "migrations"
+  }]
+}

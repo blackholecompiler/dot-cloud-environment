@@ -1,0 +1,49 @@
+# Curio in a private Telegram chat
+
+The private chat is the owner's everyday interface. Controls, feedback labels and summaries are in English. News posts can be in Russian. Dot uses the paired browser at `/brief`. The two interfaces share a separate editorial D1 database. The original session trial has no Telegram route.
+
+## A first pass
+
+1. Send `/start` in the private chat. Forward a public post, paste a public HTTPS link, or forward a short text excerpt. Curio queues the first usable HTTPS link, a public channel permalink if available, or a text lead. It never follows the submitted URL. Include a short description with a bare link to make review easier. Avoid private conversations, credentials, signed downloads and personal information.
+2. Use `/watch 7d Local AI on Mac` to set a temporary interest. Choose `30d` for a month of 30 days or omit the duration for a persistent interest. Up to 12 topics can be active. `/interests` lists removal commands. Expiry hides a topic. It does not erase the database row.
+3. At the next editorial pass Dot sees the incoming leads, active topics and recent ratings. Text-only leads require independent source verification. The Worker does not invoke Dot. An editorial pass must be run separately.
+4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Clear ratings** to clear that version. A fresh edit gets a fresh set of buttons. /drafts shows current ratings. A preview marks the selections saved when it opened with ✓. Tap **My ratings** for the latest saved choices in a dialog without casting a vote. Tap the numbered draft command to refresh the checkmarks. The original message stays unchanged because the webhook replies once per tap and the Worker has no bot token. **Rewrite** requests polish and never changes the draft status. Ratings are context for future selection. No model is trained.
+5. Check `/missed` for holds and skips, `/profile` for current preferences, `/stats` for ratings across versions, `/status` for the queue and `/sources` for coverage. Send `/pause` to block new collection and review submissions. Reading, feedback and incoming leads remain available. Already running work can finish. `/resume` reopens the desk. Neither command can enable Telegram publishing.
+
+Use /trial during the limited trial to check automatic source checks, incomplete slots and saved editorial batches.
+
+## Missed stories
+
+Open /missed for one held or skipped item at a time. Use the numbered links to navigate. A review headline takes priority. Older bare links use the decision summary. The original link and a separate evidence link appear when available. New private replies can be copied and forwarded. Earlier protected messages stay protected.
+
+- **Good decision** endorses the hold or skip. **Worth posting** flags a missed angle. Either replaces the previous judgment for this version.
+- **Explain · Copy** copies an item-specific command. Paste it, add a space and up to 300 characters of explanation, then send. A note can stand alone. Forwarded commands never change feedback.
+- **Reconsider** adds the item to the paired editor’s next pass. It leaves the decision intact and starts no work. **Clear feedback and request** removes the vote, explanation and request for this version. Reopen /missed to refresh the card.
+- /profile includes two recent selection examples. /examples shows the history four at a time. The brief shows eight recent examples and up to ten outstanding requests. A new review retires the request. Earlier feedback remains as history in D1. No response is neutral. Decisions and feedback are private. Never paste examples into a public issue or search.
+
+For an existing two-migration installation, apply only [0003_decisions.sql](../curio/migrations/0003_decisions.sql) before deploying the new code. The additional table needs no backfill.
+
+## Deployment boundary
+
+The route is off in the repository configuration. No bot token, private identifier, webhook credential, deployment or schedule is included. Only enable after approving a separate Curio deployment. Use a dedicated test bot without channel privileges. Rotate any credentials previously disclosed in chat. Check its current webhook before replacing anything. A bot can have an existing consumer that relies on polling.
+
+- Follow the [isolated setup](curio.md) and apply all four Curio migrations in order. Never bind the session trial database. Keep one owner per database.
+- Store two private bindings on the new Worker. `TG_OWNER_ID` is the positive decimal Telegram user ID of the owner, which must also match the private chat. `TG_WEBHOOK_SECRET` is an independent random value, 32–256 characters from the Bot API's allowed alphabet. Keep both out of Git, logs and chat. Anyone with the webhook secret could impersonate Telegram. Disable the route and rotate it if exposed.
+- Use the bot token only in a trusted setup environment to [register the webhook](https://core.telegram.org/bots/api#setwebhook) at the Worker HTTPS path `/telegram`. Supply the matching secret_token, allowed_updates of message and callback_query, and max_connections of 1 for the pilot. Do not discard pending updates. Disable access by removing the private bindings and unregistering the webhook. Check for an existing integration first.
+- This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives one private sendMessage or answerCallbackQuery. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.
+- D1 records a handled update number with its mutation. Retries within the three-day retention window return an empty acknowledgement. Cleanup runs on subsequent owner updates. Leads contain a normalized link and up to 480 characters of descriptive text. No raw update bodies, private sender IDs, media downloads or bot tokens are stored. Text-only forwards use a hash of the excerpt for deduplication. Repeated links stay in the original queue state.
+- The paired browser can see saved leads, the active watchlist and the most recent 12 ratings on current drafts. Keep all of this private. The authenticated webhook and the browser cookie have separate permissions. Disable the pairing when the review is over.
+
+## One-time pilot setup with GitHub Actions
+
+Use a disposable bot reserved for this experiment, with no channel permissions, polling client or existing webhook. Confirm the editor database is empty before the first pairing. The setup job is separate from tests and releases. It only runs on a push to the designated setup branch in the original repository.
+
+- Put a fresh private pairing code and the disposable token on separate lines in the temporary Actions secret `CURIO_BOT_SETUP`. The code is the prefix `curio_` followed by 24 random lowercase hex characters. Treat it as private. Never commit either value.
+- Send only `/start <code>` as a direct message in the intended private bot chat. The setup expects exactly one pending message sent within the last hour. It reads without advancing the update offset.
+- After review and successful tests, point `setup/curio-private-bot` at that exact commit once. The job checks the bot, pending proof, webhook status and Worker bindings before writing. It uses the Curio deployment credential for Cloudflare. The only Worker secrets created are the owner ID and a fresh webhook secret. Keep the token out of the Worker.
+- Remove the temporary setup secret after the attempt. Verify the bot reply privately. In case of failure inspect the reported stage before any retry. The job can leave the two bindings configured if registration fails. It refuses to overwrite an existing setup. The status check cannot detect an idle polling consumer or prove receipt of a reply.
+- Use synthetic content for a trial with a previously shared credential. Replace that credential before private data or broader privileges are involved.
+
+## Verification
+
+The CI suite uses fabricated updates, intercepted outbound traffic and disposable D1. Before relying on the live bot, verify an owner command, a denied second account, a forwarded example, a test draft, changed and cleared ratings, pause and recovery. No part of this test requires channel access.

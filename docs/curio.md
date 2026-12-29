@@ -1,0 +1,47 @@
+# Curio · draft pilot
+
+This is a separate Worker and database. The [owner chat](telegram.md) is disabled without private bindings. It has no channel delivery route. The existing session experiment stays independent. The repository workflow tests Curio on disposable infrastructure. The original trial deploys separately from main. Curio deploys only from the dedicated release branch.
+
+## What to try
+
+- **/** is the English review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media is a reference link only.
+- **/brief** shows ten records at a time, recent draft keys, source coverage, the revision of the bundled handbook and a batch form. See the [editor instructions](../dot/curio.md). Check the first page again after a save because records move between tabs.
+- A draft needs a supported emoji, bold headline, post text and a separate primary URL. The interface and editorial reasons stay in English. Russian is the default for reader-facing posts. The desk also accepts an English draft. The desk checks structure. Dot is responsible for facts, originality, matching related events, timeliness, language and editorial judgment. An editor can still assign different keys to the same event.
+- A URL is deduplicated after removing fragments and common campaign parameters. A changed story at an identical URL needs editorial review. This version does not detect edits to an existing page. Avoid links containing secrets, signed downloads or personal identifiers.
+- A unique event key prevents concurrent drafts for the same event. Each decision carries a handbook hash and a version. Stale submissions roll back the batch. Identical retries return the saved result. Empty checks with the same revision share a receipt within each trial hour. Outside the trial they share one receipt per revision.
+
+## Source registry
+
+The fixed [collector registry](../curio/sources.js) accepts no input URLs from editors. The pilot stores metadata only. It never follows redirects or downloads linked papers, assets, forwarded pages or media. Source checks record attempt time, last success, latest outcome and new count. Failed sources retain prior leads and last success. Refresh is rate limited across editors using D1.
+
+| Source | Scope per check | Minimum interval | Access and limits |
+| --- | --- | --- | --- |
+| [Ollama](https://github.com/ollama/ollama/releases), [OpenCode](https://github.com/anomalyco/opencode/releases) and [ComfyUI](https://github.com/Comfy-Org/ComfyUI/releases) | Up to five recent releases each, excluding drafts and prereleases | 30 minutes per repository | [Public Releases API](https://docs.github.com/en/rest/releases/releases#list-releases) · [API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) |
+| arXiv cs.AI | Ten most recent submissions, title, first submission date and abstract page link | Six hours | [Atom API](https://info.arxiv.org/help/api/user-manual.html) · [metadata terms](https://info.arxiv.org/help/api/tou.html) |
+
+This is a sample. Releases outside the window and research between polls can be missed. Respect the shared arXiv request limit across any other clients. Keep community sites and social networks as manual discovery leads until access and reuse rules are reviewed. A failure is a gap in coverage. Never infer a quiet day from a failed check.
+
+## Isolated setup for a future owner-approved trial
+
+1. Use a separate empty D1 database. Apply [the desk schema](../curio/migrations/0001_desk.sql), [private controls](../curio/migrations/0002_private.sql), [selection feedback](../curio/migrations/0003_decisions.sql) and [trial monitoring](../curio/migrations/0004_trial.sql) there in order. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
+2. Serve the Worker with collection off. Compare the 64-character browser ID with the intended editor. Approve only that ID in the new database with a short expiry. The browser cookie has a fixed 48-hour maximum. Never paste the cookie or give Dot database access.
+3. Use synthetic leads first. Test replay, concurrent edits, expiry and revocation. Check that the pairing page reveals no leads, and a submitted stale form returns 403. Revoke by expiring the matching editors row. Before storing private preferences or connecting a bot, separately review access lifetime, recovery, storage retention and audit needs.
+4. After confirming source access, set the private variable `COLLECT` to `on` for one manual collection. Verify real response sizes, rate limits, fields, source timestamps and relevance. The scheduled handler remains dormant without a configured trigger. A time-limited trial uses separate release settings. A scheduled collector and a scheduled Dot review are separate decisions.
+
+## Release
+
+The Curio release workflow runs on a push to `deploy/curio-desk` in the original repository. Advance that branch only to a reviewed commit with passing checks. The job tests again, binds the existing database by UUID, enables the workers.dev address and leaves preview URLs disabled. Apply the schema in the dashboard before the first release. No D1 administration token is needed in CI.
+
+Set `CURIO_D1_ID`, the shared `CLOUDFLARE_ACCOUNT_ID` and a short-lived `CURIO_DEPLOY_TOKEN` scoped to the individual curio-desk Worker in GitHub Actions secrets. Never reuse trial credentials. Keep owner and webhook settings on the Worker. Renew the scoped deployment credential only when a release needs it.
+
+## CI
+
+GitHub Actions runs the existing trial suite, both Wrangler dry builds, Worker tests with intercepted source responses, and a mobile Chrome pass backed by disposable D1. No live feed, owner account, Cloudflare credential or local installation is required for verification.
+
+## Limited load trial
+
+Apply migration 0004 to the editorial database first. Only the dedicated release job can supply the two date-specific UTC cron expressions. The scheduled handler also checks the full UTC date and rejects stale slots. Outside the window, the next release clears the expressions. Without that cleanup the expressions recur annually but the expired handler returns before touching D1 or fetching sources.
+
+Each half-hour slot records its claim and the source outcomes. Paused slots do no fetching. If a scheduled invocation stops unexpectedly, the unfinished claim remains visible. A feed on cooldown has no new result in that slot. A source outage does not imply a quiet news day. The trial leaves manual collection off.
+
+Use /trial for slot counts and saved batches, /sources for the latest source results, and /pause to suspend collection and review submissions. Pausing does not cancel external scheduled tasks. Empty reviews count once per UTC hour during the trial. A batch is an editorial submission, not proof of an independent scheduled run. Compare the scheduler history with the receipts and Cloudflare metrics. Do not copy private results into this repository.
