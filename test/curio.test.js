@@ -81,7 +81,8 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   const poll = () => post({action:'collect',url:'https://untrusted.example'});
   assert.equal((await poll()).status,303);
   await poll();
-  assert.equal(calls.length,3);
+  const stats = await db.prepare('SELECT name,state,added FROM sources').all();
+  assert.equal(calls.length,3,JSON.stringify(stats.results));
   assert.ok(calls.every(s=>['api.github.com','export.arxiv.org'].includes(new URL(s).hostname)));
   const brief = await get();
   assert.match(brief,/HTTP 429/);

@@ -6,6 +6,7 @@ export async function checkDesk(browser) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(8000);
   try {
+    page.on('response', r => console.log('Desk browser', r.request().method(), r.status(), new URL(r.url()).pathname));
     await page.route(host + '/**', async route => {
       const req = route.request();
       const url = new URL(req.url());

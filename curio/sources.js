@@ -91,7 +91,7 @@ async function poll(db, feed) {
   let state = 'unavailable';
   try {
     const response = await fetch(feed.url, {
-      redirect: 'error', signal: AbortSignal.timeout(8000),
+      redirect: 'manual', signal: AbortSignal.timeout(8000),
       headers: { Accept: feed.accept, 'User-Agent': 'Curio/0.1 (+' + project + ')' }
     });
     if (!response.ok) {
@@ -106,7 +106,8 @@ async function poll(db, feed) {
     const added = results.reduce((n, item) => n + item.meta.changes, 0);
     await db.prepare("UPDATE sources SET succeeded=unixepoch(), state='ok', added=? WHERE name=?")
       .bind(added, feed.name).run();
-  } catch {
+  } catch (error) {
+    if (state === 'unavailable' && error.name === 'TimeoutError') state = 'timeout';
     await db.prepare('UPDATE sources SET state=? WHERE name=?').bind(state, feed.name).run();
   }
 }
