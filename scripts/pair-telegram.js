@@ -48,9 +48,21 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   async function pending() {
     const hook = await tg('getWebhookInfo');
     check(hook?.url==='','An existing webhook is configured. No replacement allowed.');
-    check(hook.pending_update_count===1,'Expected one pending private pairing message. No updates discarded.');
     // No offset or changes to allowed_updates during inspection.
-    const updates = await tg('getUpdates',{limit:2,timeout:0});
+    const updates = await tg('getUpdates',{limit:100,timeout:0});
+    check(Array.isArray(updates),'Invalid Telegram update list.');
+    if (updates.length!==1 || hook.pending_update_count!==1) {
+      const match = updates.filter(u=>u.message?.text==='/start '+code);
+      const last = updates.at(-1)?.message;
+      const sameChat = !!last && updates.every(u=>u.message?.chat?.type==='private' &&
+        u.message?.chat?.id===last.chat.id && u.message?.from?.id===last.chat.id);
+      const earlier = updates.slice(0,-1);
+      const starts = earlier.filter(u=>u.message?.text==='/start').length;
+      const count = Number.isSafeInteger(hook.pending_update_count) ? hook.pending_update_count : 'unknown';
+      throw new Stop('Queue inspection: reported=' + count + ', returned=' + updates.length +
+        ', proofs=' + match.length + ', lastMatches=' + (last?.text==='/start '+code) +
+        ', samePrivateSender=' + sameChat + ', earlierStartCommands=' + starts + '. No updates discarded.');
+    }
     const message = updates?.[0]?.message;
     check(updates?.length===1 && message?.chat?.type==='private' &&
       message.from?.is_bot===false && Number.isSafeInteger(message.from.id) && message.from.id>0 &&
