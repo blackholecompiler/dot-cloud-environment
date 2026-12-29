@@ -46,10 +46,17 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   const bot = await tg('getMe');
   check(bot?.is_bot && String(bot.id)===token.split(':')[0],'Bot identity mismatch.');
   async function pending() {
-    const hook = await tg('getWebhookInfo');
+    let hook = await tg('getWebhookInfo');
     check(hook?.url==='','An existing webhook is configured. No replacement allowed.');
     // No offset or changes to allowed_updates during inspection.
-    const updates = await tg('getUpdates',{limit:100,timeout:0});
+    const updates = await tg('getUpdates',{limit:100,timeout:hook.pending_update_count===0 ? 5 : 0});
+    if (hook.pending_update_count===0 && updates?.length) {
+      hook = await tg('getWebhookInfo');
+      check(hook?.url==='','An existing webhook is configured. No replacement allowed.');
+    }
+    if (!updates?.length && hook.allowed_updates?.length && !hook.allowed_updates.includes('message')) {
+      throw new Stop('Private messages are excluded by the current Telegram subscription. No changes made.');
+    }
     check(Array.isArray(updates),'Invalid Telegram update list.');
     if (updates.length!==1 || hook.pending_update_count!==1) {
       const match = updates.filter(u=>u.message?.text==='/start '+code);

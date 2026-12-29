@@ -21,6 +21,7 @@ function fake(options={}) {
         return ok({id:123456,is_bot:true});
       case 'getWebhookInfo':
         if(options.transient && inspections++===0) throw new Error(url);
+        if(options.arriving && inspections++===0) return ok({url:'',pending_update_count:0});
         return ok({url:options.url || '',pending_update_count:options.pending ?? 1,...(webhook ?
           {...webhook,pending_update_count:0} : {})});
       case 'getUpdates': return ok([{update_id:12,message}]);
@@ -89,4 +90,11 @@ test('a failed read can be retried but a webhook write is never replayed',async(
   const write = fake({uncertain:true});
   await assert.rejects(write.run,e=>!e.message.includes(token) && e.message.includes('setWebhook'));
   assert.equal(write.calls.filter(r=>r.method==='setWebhook').length,1);
+});
+
+test('refresh an empty snapshot if the pairing command arrives during inspection',async()=>{
+  const {calls,run}=fake({arriving:true});
+  await run();
+  assert.equal(calls.find(r=>r.method==='getUpdates').data.timeout,5);
+  assert.equal(calls.filter(r=>r.method==='setWebhook').length,1);
 });
