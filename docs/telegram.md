@@ -21,6 +21,16 @@ The route is off in the repository configuration. No bot token, private identifi
 - D1 records a handled update number with its mutation. Retries within the three-day retention window return an empty acknowledgement. Cleanup runs on subsequent owner updates. Leads contain a normalized link and up to 480 characters of descriptive text. No raw update bodies, private sender IDs, media downloads or bot tokens are stored. Text-only forwards use a hash of the excerpt for deduplication. Repeated links stay in the original queue state.
 - The paired browser can see saved leads, the active watchlist and the most recent 12 ratings on current drafts. Keep all of this private. The authenticated webhook and the browser cookie have separate permissions. Disable the pairing when the review is over.
 
+## One-time pilot setup with GitHub Actions
+
+Use a disposable bot reserved for this experiment, with no channel permissions, polling client or existing webhook. Confirm the editor database is empty before the first pairing. The setup job is separate from tests and releases. It only runs on a push to the designated setup branch in the original repository.
+
+- Put a fresh private pairing code and the disposable token on separate lines in the temporary Actions secret `CURIO_BOT_SETUP`. The code is the prefix `curio_` followed by 24 random lowercase hex characters. Treat it as private. Never commit either value.
+- Send only `/start <code>` as a direct message in the intended private bot chat. The setup expects exactly one pending message sent within the last hour. It reads without advancing the update offset.
+- After review and successful tests, point `setup/curio-private-bot` at that exact commit once. The job checks the bot, pending proof, webhook status and Worker bindings before writing. It uses the Curio deployment credential for Cloudflare. The only Worker secrets created are the owner ID and a fresh webhook secret. Keep the token out of the Worker.
+- Remove the temporary setup secret after the attempt. Verify the bot reply privately. In case of failure inspect the reported stage before any retry. The job can leave the two bindings configured if registration fails. It refuses to overwrite an existing setup. The status check cannot detect an idle polling consumer or prove receipt of a reply.
+- Use synthetic content for a trial with a previously shared credential. Replace that credential before private data or broader privileges are involved.
+
 ## Verification
 
 The CI suite uses fabricated updates, intercepted outbound traffic and disposable D1. Before relying on the live bot, verify an owner command, a denied second account, a forwarded example, a test draft, changed and cleared ratings, pause and recovery. No part of this test requires channel access.

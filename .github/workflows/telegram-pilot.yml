@@ -1,0 +1,28 @@
+name: Connect private pilot
+on:
+  push:
+    branches: [setup/curio-private-bot]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curio-desk-release
+  cancel-in-progress: false
+
+jobs:
+  connect:
+    if: github.repository == 'blackholecompiler/dot-cloud-environment' && github.ref == 'refs/heads/setup/curio-private-bot' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node --test test/pair-telegram.test.js
+      - name: Verify the owner and register a private webhook
+        env:
+          CURIO_BOT_SETUP: ${{ secrets.CURIO_BOT_SETUP }}
+          CURIO_DEPLOY_TOKEN: ${{ secrets.CURIO_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/pair-telegram.js
