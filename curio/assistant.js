@@ -107,29 +107,54 @@ async function examples(db,page) {
   return lines.join('\n\n');
 }
 
+// Include only feedback on the displayed revision. A single query gives each
+// preview and its checkmarks the same snapshot, including on a concurrent edit.
+const draftRows = `SELECT l.id,l.version,l.title,l.body,l.evidence,l.media,
+  (SELECT group_concat(f.rating) FROM feedback f
+   WHERE f.lead_id=l.id AND f.version=l.version) AS ratings
+  FROM leads l WHERE l.state='draft'`;
+
+function selected(r) {
+  const saved = new Set((r.ratings || '').split(','));
+  return Object.keys(labels).filter(code => saved.has(code));
+}
+
+function summary(r) {
+  return selected(r).map(code=>labels[code][1]).join(' · ');
+}
+
+export async function savedRatings(db,id,version) {
+  const r = await db.prepare(draftRows + ' AND l.id=? AND l.version=?').bind(id,version).first();
+  return r ? summary(r) || 'No ratings yet.' : null;
+}
+
 async function list(db, kind, page) {
   if (kind === 'missed') return missed(db,page);
   if (kind === 'examples') return examples(db,page);
-  const rows = (await db.prepare(`SELECT id,title,body FROM leads WHERE state='draft'
-    ORDER BY reviewed DESC,id DESC LIMIT 6 OFFSET ?`).bind((page-1)*5).all()).results;
+  const rows = (await db.prepare(draftRows + ' ORDER BY l.reviewed DESC,l.id DESC LIMIT 6 OFFSET ?').bind((page-1)*5).all()).results;
   if (!rows.length) return 'No drafts yet.';
   const lines = rows.slice(0,5).map(r => '/draft_' + r.id + ' · ' +
-    short(r.body?.match(/\*\*([^*\n]+)\*\*/)?.[1] || r.title,120));
+    short(r.body?.match(/\*\*([^*\n]+)\*\*/)?.[1] || r.title,120) + (r.ratings ? '\n' + summary(r) : ''));
   if (rows.length > 5) lines.push('Next → /' + kind + '_' + (page+1));
   return lines.join('\n\n');
 }
 
 async function draft(db, id) {
-  const r = await db.prepare("SELECT * FROM leads WHERE id=? AND state='draft'").bind(id).first();
+  const r = await db.prepare(draftRows + ' AND l.id=?').bind(id).first();
   if (!r) return 'Draft unavailable. Refresh /drafts.';
-  const button = code => ({ text: labels[code]?.[1] || 'Clear ratings',
+  const checked = selected(r);
+  const button = code => ({ text: (checked.includes(code) ? '✓ ' : '') +
+    (labels[code]?.[1] || (code === 'show' ? 'My ratings' : 'Clear ratings')),
     callback_data: ['vote',r.id,r.version,code].join(':') });
   const urls = [{ text:'Original source ↗', url:r.evidence }];
   if (r.media) urls.push({text:'Demo ↗',url:r.media});
   return {
-    text: 'Draft #' + id + ' · Private preview\n\n' + r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
+    text: 'Draft #' + id + ' · Private preview · v' + r.version + '\n' +
+      'Ratings when opened · ' + (summary(r) || 'No ratings yet') + '\n' +
+      'Tap My ratings to check or /draft_' + id + ' to refresh.\n\n' +
+      r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
     reply_markup: {inline_keyboard:[
-      urls, ['love','like','dislike'].map(button), ['rewrite','repeat'].map(button), [button('clear')]
+      urls, ['love','like','dislike'].map(button), ['rewrite','repeat'].map(button), [button('show'),button('clear')]
     ]}
   };
 }

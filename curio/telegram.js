@@ -1,4 +1,4 @@
-import { answer, labels } from './assistant.js';
+import { answer, labels, savedRatings } from './assistant.js';
 import { lead, link } from './sources.js';
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
@@ -60,13 +60,28 @@ function decision(db, id, version, action, update, note = null) {
 function vote(db, query, update) {
   const card = query.data?.match?.(/^decision:([1-9]\d{0,14}):([1-9]\d{0,9}):(agree|worth|again|clear)$/);
   if (card) return decision(db,card[1],card[2],card[3],update);
-  const match = query.data?.match?.(/^vote:([1-9]\d{0,14}):([1-9]\d{0,9}):(love|like|dislike|rewrite|repeat|clear)$/);
+  const match = query.data?.match?.(/^vote:([1-9]\d{0,14}):([1-9]\d{0,9}):(love|like|dislike|rewrite|repeat|clear|show)$/);
   if (!match) return {notice:()=> 'This button is no longer available.'};
   const [,id,version,code] = match;
-  const notice = n => n ? 'Saved · ' + labels[code][1] : 'Refresh the draft via /drafts.';
+  const current = async () => savedRatings(db,Number(id),Number(version));
+  const stale = 'Draft changed. Refresh via /drafts.';
+  if (code === 'show') return {
+    alert:true,
+    notice:async () => {
+      const ratings = await current();
+      return ratings === null ? stale : 'Draft #' + id + ' · My ratings\n' + ratings;
+    }
+  };
+  const notice = async n => {
+    if (!n) return 'Refresh the draft via /drafts.';
+    const ratings = await current();
+    return ratings === null ? stale : 'Saved · ' + ratings;
+  };
   if (code === 'clear') return {
-    statement: db.prepare('DELETE FROM feedback WHERE lead_id=? AND version=?').bind(Number(id),Number(version)),
-    notice: n => n ? 'Ratings cleared for this version.' : 'No ratings to clear.'
+    statement: db.prepare(`DELETE FROM feedback WHERE lead_id=? AND version=?
+      AND EXISTS(SELECT 1 FROM leads WHERE id=feedback.lead_id
+        AND version=feedback.version AND state='draft')`).bind(Number(id),Number(version)),
+    notice: async n => n ? 'Ratings cleared for this version.' : (await current()) === null ? stale : 'No ratings to clear.'
   };
   return {
     statement: db.prepare(`INSERT INTO feedback(lead_id,version,dimension,rating,update_no)
@@ -179,7 +194,8 @@ export async function webhook(request, env) {
   const plan = cb ? vote(db,cb,update.update_id) : await action(db,message,update.update_id);
   const result = await once(db,update.update_id,plan.statement);
   if (!result) return empty();
-  if (cb) return json({method:'answerCallbackQuery',callback_query_id:cb.id,text:plan.notice(result.changed)});
+  if (cb) return json({method:'answerCallbackQuery',callback_query_id:cb.id,
+    text:await plan.notice(result.changed),show_alert:plan.alert === true});
   const reply = plan.notice ? plan.notice(result.changed) : await answer(db,plan.command,env.COLLECT==='on');
   return json({method:'sendMessage',chat_id:owner,protect_content:false,link_preview_options:{is_disabled:true},
     ...(typeof reply==='string' ? {text:reply} : reply)});

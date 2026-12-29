@@ -156,7 +156,7 @@ test('one current rating per dimension per draft version, optional, reversible, 
   assert.match(await brief(),/rewrite/);
   assert.doesNotMatch(await brief(),/love/);
   assert.match((await send(8,msg('/stats'))).text,/Useful/);
-  await send(9,tap(keys[3][0].callback_data));
+  await send(9,tap(keys[3].find(k=>k.text==='Clear ratings').callback_data));
   assert.equal(await count(),0);
   assert.equal((await submit('batch',[{...draft,version:1}])).status,303);
   assert.match((await send(10,vote)).text,/Refresh/);
@@ -243,4 +243,43 @@ test('skip cards show evidence, page between decisions and omit internal text li
   assert.match(await brief(),/Mobile release/);
   assert.doesNotMatch((await send(9,msg('/examples'))).text,/Worth posting/);
   assert.match((await send(10,msg('/status'))).text,/Skipped · 1/);
+});
+
+
+test('draft ratings are visible, current on demand and isolated by revision',async t=>{
+  const {db,send,editor} = await setup(t);
+  await send(1,msg('https://demo.example/item'));
+  const {submit} = await editor();
+  const draft = { id:1,version:0,state:'draft',event:'tool-offline',reason:'Offline mode',
+    body:'🛠 **Offline mode**\nTry it on a laptop.',evidence:'https://demo.example/item' };
+  assert.equal((await submit('batch',[draft])).status,303);
+  const card = await send(2,msg('/draft_1'));
+  const keys = card.reply_markup.inline_keyboard.flat();
+  const click = label=>tap(keys.find(b=>b.text===label).callback_data);
+  const show = click('My ratings');
+  const clear = click('Clear ratings');
+  const checks = r=>r.reply_markup.inline_keyboard.flat().filter(b=>b.text.startsWith('✓')).map(b=>b.text);
+  assert.deepEqual(checks(card),[]);
+  assert.match((await send(3,show)).text,/No ratings yet/);
+  const first = await send(4,click('❤️ Love it'));
+  assert.equal(first.show_alert,false);
+  const second = await send(5,click('✍️ Rewrite'));
+  assert.equal(second.text,'Saved · ❤️ Love it · ✍️ Rewrite');
+  const live = await send(6,show);
+  assert.equal(live.show_alert,true);
+  assert.match(live.text,/❤️ Love it · ✍️ Rewrite/);
+  assert.equal(await send(6,show),null);
+  const refreshed = await send(7,msg('/draft_1'));
+  assert.deepEqual(checks(refreshed),['✓ ❤️ Love it','✓ ✍️ Rewrite']);
+  assert.match(refreshed.text,/❤️ Love it · ✍️ Rewrite/);
+  assert.match((await send(8,msg('/drafts'))).text,/❤️ Love it · ✍️ Rewrite/);
+  await send(9,click('👍 Useful'));
+  assert.deepEqual(checks(await send(10,msg('/draft_1'))),['✓ 👍 Useful','✓ ✍️ Rewrite']);
+  assert.doesNotMatch((await send(11,show)).text,/Love it/);
+  assert.equal((await submit('batch',[{...draft,version:1}])).status,303);
+  assert.match((await send(12,show)).text,/Draft changed/);
+  assert.match((await send(13,clear)).text,/Draft changed/);
+  assert.deepEqual(checks(await send(14,msg('/draft_1'))),[]);
+  assert.doesNotMatch((await send(15,msg('/drafts'))).text,/Useful|Rewrite/);
+  assert.equal((await db.prepare('SELECT count(*) n FROM feedback WHERE version=1').first()).n,2);
 });
