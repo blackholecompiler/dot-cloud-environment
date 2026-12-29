@@ -17,9 +17,21 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   const cf = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts/curio-desk/secrets';
   const base = 'https://api.telegram.org/bot' + token + '/';
   async function request(url, init, label) {
-    try {
-      return await send(url,{...init,signal:AbortSignal.timeout(10000),redirect:'manual'});
-    } catch { throw new Stop(label + ' request uncertain. Inspect state before retrying.'); }
+    const readOnly = init.method==='GET' || ['getMe','getWebhookInfo','getUpdates'].includes(label);
+    for (let attempt=0;;attempt++) {
+      try {
+        return await send(url,{...init,signal:AbortSignal.timeout(10000),redirect:'manual'});
+      } catch (error) {
+        if (readOnly && attempt<3) {
+          await wait(1000 * (attempt+1));
+          continue;
+        }
+        const code = error?.cause?.code;
+        const reason = ['ECONNRESET','ETIMEDOUT','UND_ERR_SOCKET','ENETUNREACH','EAI_AGAIN','ENOTFOUND'].includes(code)
+          ? code : 'transport';
+        throw new Stop(label + ' request uncertain (' + reason + '). Inspect state before retrying.');
+      }
+    }
   }
   async function api(url, method, data, label, auth=false) {
     const headers = {'Content-Type':'application/json'};
@@ -48,7 +60,9 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
       'No matching fresh private pairing message. No updates discarded.');
     return {owner:String(message.from.id),id:updates[0].update_id};
   }
+  console.log('Token verified. Inspecting the existing webhook and pending queue.');
   const pair = await pending();
+  console.log('Private pairing proof verified. Checking Worker configuration.');
   const prior = await api(cf,'GET',null,'Read Worker secret names',true);
   check(Array.isArray(prior) && !prior.some(s=>s.name==='TG_OWNER_ID'||s.name==='TG_WEBHOOK_SECRET'),
     'Existing Telegram settings detected. Refusing to overwrite.');
@@ -59,6 +73,7 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
     TG_WEBHOOK_SECRET:secret('TG_WEBHOOK_SECRET',credential)
   };
   await api(cf+'-bulk','PATCH',{secrets},'Set private Worker bindings',true);
+  console.log('Private bindings created. Checking Worker readiness.');
   let ready = false;
   for (let n=0;n<12;n++) {
     // When enabled the webhook rejects GET before authentication. No bot material is sent here.
@@ -69,9 +84,11 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   check(ready,'Worker bindings not yet verified. Registration stopped.');
   const latest = await pending();
   check(latest.id===pair.id && latest.owner===pair.owner,'Pairing changed. Registration stopped.');
+  console.log('Pairing rechecked. Registering the webhook once.');
   const result = await tg('setWebhook',{url:endpoint,allowed_updates:allowed,max_connections:1,
     drop_pending_updates:false,secret_token:credential});
   check(result===true,'Registration result uncertain. Check webhook status.');
+  console.log('Registration acknowledged. Verifying delivery state.');
   for(let n=0;n<10;n++) {
     const state = await tg('getWebhookInfo');
     check(state.url===endpoint && state.max_connections===1 &&

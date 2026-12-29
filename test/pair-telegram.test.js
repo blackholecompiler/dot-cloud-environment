@@ -7,7 +7,7 @@ const token = '123456:' + 'f'.repeat(35);
 const env = {CURIO_BOT_SETUP:code+'\n'+token, CLOUDFLARE_ACCOUNT_ID:'b'.repeat(32),CURIO_DEPLOY_TOKEN:'simulated'};
 function fake(options={}) {
   const calls = [];
-  let webhook;
+  let webhook, inspections=0;
   const message = {from:{id:42,is_bot:false},chat:{id:42,type:'private'},date:Math.floor(Date.now()/1000),
     text:'/start '+code,...options.message};
   const send = async (url,init)=>{
@@ -20,13 +20,16 @@ function fake(options={}) {
         if(options.fail) throw new Error(url);
         return ok({id:123456,is_bot:true});
       case 'getWebhookInfo':
+        if(options.transient && inspections++===0) throw new Error(url);
         return ok({url:options.url || '',pending_update_count:options.pending ?? 1,...(webhook ?
           {...webhook,pending_update_count:0} : {})});
       case 'getUpdates': return ok([{update_id:12,message}]);
       case 'secrets': return Response.json({success:true,result:options.bound ? [{name:'TG_OWNER_ID'}] : []});
       case 'secrets-bulk':return Response.json({success:true,result:{}});
       case 'telegram':return new Response(null,{status:options.notReady ? 404 : 405});
-      case 'setWebhook':webhook=data;return ok(true);
+      case 'setWebhook':
+        if(options.uncertain) throw new Error(url);
+        webhook=data;return ok(true);
       default:throw Error('Unexpected request');
     }
   };
@@ -77,4 +80,13 @@ test('stop before registration if the Worker is unavailable and redact transport
   await assert.rejects(run,/Worker bindings/);
   assert.ok(!calls.some(r=>r.method==='setWebhook'));
   await assert.rejects(fake({fail:true}).run,e=>!e.message.includes(token) && e.message.includes('getMe'));
+});
+
+test('a failed read can be retried but a webhook write is never replayed',async()=>{
+  const read = fake({transient:true});
+  await read.run();
+  assert.equal(read.calls.filter(r=>r.method==='getWebhookInfo').length,4);
+  const write = fake({uncertain:true});
+  await assert.rejects(write.run,e=>!e.message.includes(token) && e.message.includes('setWebhook'));
+  assert.equal(write.calls.filter(r=>r.method==='setWebhook').length,1);
 });
