@@ -109,7 +109,7 @@ async function handle(request, env) {
     return reply(200, pairing(fingerprint), { ...html, ...extra });
   }
   const revision = (await digest(policy)).slice(0, 16);
-  const enabled = env.COLLECT === 'on';
+  const enabled = !env.CURIO_TRIAL_UTC && env.COLLECT === 'on';
   if (!post) return reply(200, await desk(db, url, policy, revision, enabled, env), html);
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
     return reply(415, 'Use the form.');

@@ -199,7 +199,7 @@ export async function webhook(request, env) {
     text:await plan.notice(result.changed),show_alert:plan.alert === true});
   const reply = plan.notice ? plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env) :
-    await answer(db,plan.command,env.COLLECT==='on' || trialHour(env) !== null);
+    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on');
   return json({method:'sendMessage',chat_id:owner,protect_content:false,link_preview_options:{is_disabled:true},
     ...(typeof reply==='string' ? {text:reply} : reply)});
 }
