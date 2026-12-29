@@ -38,25 +38,25 @@ function review(row) {
     item.media = row.media ? link(row.media) : null;
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event) ||
         !/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
-        !/[а-яё]/i.test(item.body) || /https?:\/\//i.test(item.body)) throw Error('draft');
+        !/[\p{L}]/u.test(item.body.split('**').slice(2).join('')) || /https?:\/\//i.test(item.body)) throw Error('draft');
   }
   return item;
 }
 
 async function submit(db, rows, revision, path) {
-  if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Ожидается массив до 10 решений.');
+  if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
   let items;
   try { items = rows.map(review); }
-  catch { return reply(400, 'Проверьте поля. В черновике нужны значок, жирный заголовок, русский текст и отдельная ссылка на источник.'); }
+  catch { return reply(400, 'Check the fields. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
   const ids = [...new Set(items.map(r => r.id))];
-  if (ids.length !== items.length) return reply(400, 'Повтор номера в одном запросе.');
+  if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
   const key = await digest(JSON.stringify([revision, items]));
   const replay = () => db.prepare('SELECT digest FROM submissions WHERE digest=?').bind(key).first();
   if (await replay()) return back(path + '?saved=' + items.length);
   if (ids.length) {
     const found = await db.prepare('SELECT count(*) AS n FROM leads WHERE id IN (' + ids.map(() => '?').join(',') + ')')
       .bind(...ids).first();
-    if (found.n !== ids.length) return reply(409, 'Материал не найден. Обновите список.');
+    if (found.n !== ids.length) return reply(409, 'Lead missing. Refresh the list.');
   }
   // The CHECK constraint rejects -1 and rolls back the entire batch on a stale edit.
   const statements = items.map(r => db.prepare(`UPDATE leads SET
@@ -69,7 +69,7 @@ async function submit(db, rows, revision, path) {
   try { await db.batch(statements); }
   catch (error) {
     if (await replay()) return back(path + '?saved=' + items.length);
-    if (/constraint/i.test(error.message)) return reply(409, 'Список изменился или событие уже есть. Пакет не сохранён. Обновите список.');
+    if (/constraint/i.test(error.message)) return reply(409, 'This list changed or a draft already covers the event. Refresh the list before trying again. No changes were saved.');
     throw error;
   }
   return back(path + '?saved=' + items.length);
@@ -104,9 +104,9 @@ async function handle(request, env) {
   const size = Number(request.headers.get('Content-Length'));
   if (!Number.isSafeInteger(size) || size < 1 || size > 131072) return reply(413, 'Invalid size.');
   const form = new URLSearchParams(await request.text());
-  if (form.get('revision') !== revision) return reply(409, 'Правила обновились. Обновите страницу.');
+  if (form.get('revision') !== revision) return reply(409, 'The handbook changed. Refresh the page.');
   if (form.get('action') !== 'add' && await paused(db))
-    return reply(423, 'Редакция на паузе. Ссылки по-прежнему можно добавлять.');
+    return reply(423, 'Review is paused. You can still add links.');
   switch (form.get('action')) {
     case 'collect':
       if (!enabled) return reply(403, 'Collection disabled.');
@@ -114,8 +114,8 @@ async function handle(request, env) {
       return back(path);
     case 'add': {
       let statement;
-      try { statement = lead(db, 'Вручную', form.get('title'), form.get('url')); }
-      catch { return reply(400, 'Проверьте название и ссылку HTTPS.'); }
+      try { statement = lead(db, 'Manual', form.get('title'), form.get('url')); }
+      catch { return reply(400, 'Check the title and HTTPS link.'); }
       const result = await statement.run();
       return back(path + '?added=' + result.meta.changes);
     }
@@ -126,7 +126,7 @@ async function handle(request, env) {
     case 'batch': {
       let rows;
       try { rows = JSON.parse(form.get('rows')); }
-      catch { return reply(400, 'Проверьте JSON.'); }
+      catch { return reply(400, 'Check the JSON syntax.'); }
       return submit(db, rows, revision, path);
     }
     default: return reply(400, 'Unknown action.');
@@ -136,7 +136,7 @@ async function handle(request, env) {
 export default {
   async fetch(request, env) {
     try { return await handle(request, env); }
-    catch { return reply(503, 'Редакция временно недоступна. Проверьте сохранённые решения перед повтором.'); }
+    catch { return reply(503, 'Curio is temporarily unavailable. Check your saved decisions before trying again.'); }
   },
   async scheduled(_event, env) {
     if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);

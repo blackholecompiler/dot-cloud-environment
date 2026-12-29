@@ -3,8 +3,8 @@ import { sources } from './sources.js';
 const utc = t => t ? new Date(t*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC' : '—';
 const short = (s,n) => Array.from(s).slice(0,n).join('');
 export const labels = {
-  love:['topic','❤️ Отлично'], like:['topic','👍 Полезно'], dislike:['topic','👎 Мимо'],
-  rewrite:['writing','✍️ Переписать'], repeat:['duplicate','♻️ Повтор']
+  love:['topic','❤️ Love it'], like:['topic','👍 Useful'], dislike:['topic','👎 Skip'],
+  rewrite:['writing','✍️ Rewrite'], repeat:['duplicate','♻️ Duplicate']
 };
 
 export async function paused(db) {
@@ -24,17 +24,17 @@ export async function context(db) {
 }
 
 const help = [
-  'Curio · Личная редакция',
-  'Пришлите ссылку или перешлите новость для проверки. Публикация отключена.',
-  '/drafts — черновики и оценки',
-  '/missed — что отложили или пропустили',
-  '/status — очередь и пауза',
-  '/sources — проверки источников',
-  '/stats — оценки',
-  '/profile — интересы и недавние оценки',
-  '/watch 7d Локальные модели — добавить интерес',
-  '/interests — изменить список',
-  '/pause и /resume — остановить и возобновить сбор и разбор'
+  'Curio · Private desk',
+  'Send a link or forward a story for review. Publishing is off.',
+  '/drafts — review and rate drafts',
+  '/missed — browse held and skipped leads',
+  '/status — check queue and pause status',
+  '/sources — check sources',
+  '/stats — ratings',
+  '/profile — interests and recent ratings',
+  '/watch 7d Local models — add an interest',
+  '/interests — manage your list',
+  '/pause and /resume — pause or resume collection and review'
 ].join('\n');
 
 async function list(db, kind, page) {
@@ -42,22 +42,22 @@ async function list(db, kind, page) {
   const filter = drafts ? "state='draft'" : "state IN ('skip','hold')";
   const rows = (await db.prepare(`SELECT id,title,state,reason FROM leads WHERE ${filter}
     ORDER BY reviewed DESC,id DESC LIMIT 6 OFFSET ?`).bind((page-1)*5).all()).results;
-  if (!rows.length) return drafts ? 'Пока нет черновиков.' : 'Нет пропущенных или отложенных материалов.';
+  if (!rows.length) return drafts ? 'No drafts yet.' : 'No skipped or held leads.';
   const lines = rows.slice(0,5).map(r => drafts ? '/draft_' + r.id + ' · ' + short(r.title,120) :
-    (r.state === 'hold' ? 'Проверить' : 'Пропущено') + ' · ' + short(r.title,120) + '\n' + short(r.reason,160));
-  if (rows.length > 5) lines.push('Дальше → /' + kind + '_' + (page+1));
+    (r.state === 'hold' ? 'On hold' : 'Skipped') + ' · ' + short(r.title,120) + '\n' + short(r.reason,160));
+  if (rows.length > 5) lines.push('Next → /' + kind + '_' + (page+1));
   return lines.join('\n\n');
 }
 
 async function draft(db, id) {
   const r = await db.prepare("SELECT * FROM leads WHERE id=? AND state='draft'").bind(id).first();
-  if (!r) return 'Черновик недоступен. Обновите /drafts.';
-  const button = code => ({ text: labels[code]?.[1] || 'Сбросить оценки',
+  if (!r) return 'Draft unavailable. Refresh /drafts.';
+  const button = code => ({ text: labels[code]?.[1] || 'Clear ratings',
     callback_data: ['vote',r.id,r.version,code].join(':') });
-  const urls = [{ text:'Первоисточник ↗', url:r.evidence }];
-  if (r.media) urls.push({text:'Демо ↗',url:r.media});
+  const urls = [{ text:'Original source ↗', url:r.evidence }];
+  if (r.media) urls.push({text:'Demo ↗',url:r.media});
   return {
-    text: 'Черновик №' + id + ' · Только для вас\n\n' + r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
+    text: 'Draft #' + id + ' · Private preview\n\n' + r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
     reply_markup: {inline_keyboard:[
       urls, ['love','like','dislike'].map(button), ['rewrite','repeat'].map(button), [button('clear')]
     ]}
@@ -70,13 +70,13 @@ async function status(db, collect) {
   const last = await db.prepare('SELECT max(created) AS stamp FROM submissions').first();
   const issues = await db.prepare("SELECT count(*) AS n FROM sources WHERE state!='ok'").first();
   return [
-    (await paused(db)) ? '⏸ Разбор на паузе' : 'Разбор разрешён',
-    'Сбор в настройках · ' + (collect ? 'включён' : 'выключен'),
-    'Публикация в канал отключена',
-    'Входящие · ' + (n.new || 0) + '   Проверить · ' + (n.hold || 0),
-    'Черновики · ' + (n.draft || 0) + '   Пропущено · ' + (n.skip || 0),
-    'Последний сохранённый пакет · ' + utc(last.stamp),
-    'Незавершённые проверки и ошибки · ' + issues.n + '   /sources'
+    (await paused(db)) ? '⏸ Review paused' : 'Review enabled',
+    'Collection setting · ' + (collect ? 'on' : 'off'),
+    'Channel publishing is off',
+    'Inbox · ' + (n.new || 0) + '   On hold · ' + (n.hold || 0),
+    'Drafts · ' + (n.draft || 0) + '   Skipped · ' + (n.skip || 0),
+    'Last saved batch · ' + utc(last.stamp),
+    'Incomplete or failed checks · ' + issues.n + '   /sources'
   ].join('\n');
 }
 
@@ -92,21 +92,21 @@ export async function answer(db, command, collect) {
       return sources.map(feed => {
         const s = rows.find(r=>r.name===feed.name);
         return feed.name + '\n' + (s ? s.state + ' · +' + s.added + ' · ' + utc(s.attempted) +
-          '\nУспешно · ' + utc(s.succeeded) : 'Ещё не проверяли');
+          '\nLast success · ' + utc(s.succeeded) : 'Never checked');
       }).join('\n\n');
     }
     case '/stats': {
       const rows = (await db.prepare('SELECT rating,count(*) AS n FROM feedback GROUP BY rating').all()).results;
-      return 'Оценки всех версий\n' + (rows.map(r=>labels[r.rating][1] + ' · ' + r.n).join('\n') ||
-        'Оценок пока нет. Откройте /drafts.');
+      return 'Ratings across all versions\n' + (rows.map(r=>labels[r.rating][1] + ' · ' + r.n).join('\n') ||
+        'No ratings yet. Open /drafts.');
     }
     case '/profile': case '/interests': {
       const {interests,feedback} = await context(db);
-      const topics = interests.map(r=>r.topic + (r.expires ? ' · до ' + utc(r.expires) : '') +
+      const topics = interests.map(r=>r.topic + (r.expires ? ' · until ' + utc(r.expires) : '') +
         '  /forget_' + r.id);
-      const text = ['Интересы · ' + topics.length + ' из 12', ...topics,
-        'Добавить · /watch 7d Локальные модели', 'Срок · 7d, 30d или без срока, если его не указать'];
-      if (command === '/profile') text.push('Последние оценки текущих черновиков',
+      const text = ['Interests · ' + topics.length + ' of 12', ...topics,
+        'Add · /watch 7d Local models', 'Use 7d or 30d, or omit the duration to keep the topic.'];
+      if (command === '/profile') text.push('Recent ratings on current drafts',
         ...feedback.slice(0,6).map(r=>labels[r.rating][1] + ' · ' + short(r.title,80)));
       return text.join('\n');
     }

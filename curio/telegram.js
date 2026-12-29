@@ -35,12 +35,12 @@ async function once(db, id, statement) {
 
 function vote(db, query, update) {
   const match = query.data?.match?.(/^vote:([1-9]\d{0,14}):([1-9]\d{0,9}):(love|like|dislike|rewrite|repeat|clear)$/);
-  if (!match) return {notice:()=> 'Кнопка недоступна.'};
+  if (!match) return {notice:()=> 'This button is no longer available.'};
   const [,id,version,code] = match;
-  const notice = n => n ? 'Сохранено · ' + labels[code][1] : 'Обновите черновик через /drafts.';
+  const notice = n => n ? 'Saved · ' + labels[code][1] : 'Refresh the draft via /drafts.';
   if (code === 'clear') return {
     statement: db.prepare('DELETE FROM feedback WHERE lead_id=? AND version=?').bind(Number(id),Number(version)),
-    notice: n => n ? 'Оценки этой версии сброшены.' : 'Нет оценок для сброса.'
+    notice: n => n ? 'Ratings cleared for this version.' : 'No ratings to clear.'
   };
   return {
     statement: db.prepare(`INSERT INTO feedback(lead_id,version,dimension,rating,update_no)
@@ -73,7 +73,7 @@ async function discovery(db, message, raw) {
   const url = extract(message,raw);
   const title = raw.replace(/https?:\/\/\S+/gi,' ').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ')
     .trim().slice(0,480);
-  const notice = n => n ? '🔎 В очереди на проверку. Публикация отключена.' : 'Уже есть в редакции.';
+  const notice = n => n ? '🔎 Queued for review. Publishing is off.' : 'Already in Curio.';
   if (url) return {statement:lead(db,'Telegram',title || new URL(url).hostname,url),notice};
   if (message.forward_origin && title) {
     // An internal key deduplicates a short forwarded excerpt. Never turn it into a link.
@@ -82,7 +82,7 @@ async function discovery(db, message, raw) {
     return {statement:db.prepare(`INSERT INTO leads(source,title,url) VALUES('Telegram',?,?)
       ON CONFLICT(url) DO NOTHING`).bind(title,key),notice};
   }
-  return {notice:()=> 'Пришлите ссылку HTTPS, перешлите новость с текстом или откройте /help.'};
+  return {notice:()=> 'Send an HTTPS link, forward a post with text or open /help.'};
 }
 
 async function action(db, message) {
@@ -93,7 +93,7 @@ async function action(db, message) {
     !message.is_automatic_forward && message.text && input.startsWith('/') ? input.trim() : '';
   if (!command) return discovery(db,message,input);
   if (command === '/pause' || command === '/resume') {
-    if (!positive(message.date) || !positive(message.message_id)) return {notice:()=> 'Проверьте /status.'};
+    if (!positive(message.date) || !positive(message.message_id)) return {notice:()=> 'Check /status.'};
     return {command, statement:db.prepare(`UPDATE controls SET paused=?,changed=?,message_no=?
       WHERE slot=1 AND (changed<? OR (changed=? AND message_no<?))`)
       .bind(Number(command==='/pause'),message.date,message.message_id,message.date,message.date,message.message_id)};
@@ -104,14 +104,14 @@ async function action(db, message) {
   if (watch) {
     const topic = watch[2].trim();
     if (!topic || topic.length>120 || /^(\d+d\b)|https?:\/\//i.test(topic))
-      return {notice:()=> 'Укажите тему до 120 символов. Пример · /watch 7d Модели для Mac'};
+      return {notice:()=> 'Use up to 120 characters. Try /watch 7d Models for Mac'};
     const expires = watch[1] ? Math.floor(Date.now()/1000) + parseInt(watch[1],10)*86400 : null;
     return {
       statement:db.prepare(`INSERT INTO interests(topic,expires) SELECT ?,?
         WHERE (SELECT count(*) FROM interests WHERE expires IS NULL OR expires>unixepoch())<12
         OR EXISTS(SELECT 1 FROM interests WHERE topic=? AND (expires IS NULL OR expires>unixepoch()))
         ON CONFLICT(topic) DO UPDATE SET expires=excluded.expires`).bind(topic,expires,topic),
-      notice: n => n ? 'Добавлено · ' + topic + '  /interests' : 'Все 12 мест заняты. Удалите тему через /interests.'
+      notice: n => n ? 'Added · ' + topic + '  /interests' : 'All 12 slots are full. Remove a topic via /interests.'
     };
   }
   return {command};

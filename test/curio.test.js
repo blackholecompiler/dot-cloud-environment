@@ -12,7 +12,9 @@ async function open(t, ...args) {
   const get = async (path = '/brief') => (await request(path, {headers:{cookie}})).text();
   await approve(id);
   const page = await get();
-  assert.match(page,/Обзор для Dot/);
+  assert.match(page,/Editorial brief for Dot/);
+  assert.doesNotMatch(page,/\p{Script=Cyrillic}/u);
+  assert.doesNotMatch(await get('/'),/\p{Script=Cyrillic}/u);
   const revision = page.match(/name="revision" value="([a-f0-9]+)"/)[1];
   const post = (values, origin = host) => {
     const body = new URLSearchParams({revision, ...values}).toString();
@@ -35,19 +37,19 @@ test('editor access, untrusted leads, stale form after revocation', async t => {
   assert.match(await get('/'), /&lt;script&gt;/);
   assert.doesNotMatch(await get(), /<script>/);
   await revoke();
-  const denied = await batch([{id:1,version:0,state:'skip',reason:'Повтор'}]);
+  const denied = await batch([{id:1,version:0,state:'skip',reason:'Duplicate'}]);
   assert.equal(denied.status,403);
   assert.match(await denied.text(),/Browser not approved/);
-  assert.match(await get(),/Нужен доступ/);
+  assert.match(await get(),/Approval required/);
   assert.equal((await db.prepare('SELECT state FROM leads').first()).state,'new');
 });
 
 test('batch validation, retry, event duplicates, stale edits and rollback', async t => {
   const {db, post, batch, get} = await open(t);
   for (const id of [1,2,3]) await post({action:'add',title:'Модель ' + id,url:'https://demo.example/' + id});
-  const draft = { id:1, version:0, state:'draft', event:'model-free', reason:'Можно попробовать',
+  const draft = { id:1, version:0, state:'draft', event:'model-free', reason:'Available to try',
     body:'🎁 **Модель доступна бесплатно**\nТестовый доступ на один день.', evidence:'https://example.org/news?utm_medium=ads' };
-  const hold = {id:2, version:0, state:'hold', reason:'Проверить срок'};
+  const hold = {id:2, version:0, state:'hold', reason:'Check the deadline'};
   assert.equal((await batch([])).status,303);
   assert.equal((await batch([{...draft,body:'bad'}])).status,400);
   assert.equal((await batch([draft,draft])).status,400);
@@ -62,7 +64,13 @@ test('batch validation, retry, event duplicates, stale edits and rollback', asyn
   assert.equal(saved.evidence,'https://example.org/news');
   assert.match(saved.handbook,/^[0-9a-f]{16}$/);
   assert.match(await get('/?state=draft'),/Модель доступна бесплатно/);
-  assert.match(await get('/brief?state=hold'),/Проверить срок/);
+  assert.match(await get('/brief?state=hold'),/Check the deadline/);
+  const english = {...draft, id:2, version:1, event:'model-preview', body:'🎁 **Model preview**\nTry it for a day.'};
+  assert.equal((await batch([english])).status,303);
+  const mixed = await get('/?state=draft');
+  assert.match(mixed,/Model preview/);
+  assert.match(mixed,/Модель доступна бесплатно/);
+  assert.match(mixed,/Review lead/);
 });
 
 test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', async t => {

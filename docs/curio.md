@@ -4,9 +4,9 @@ This is a separate Worker and database. The [owner chat](telegram.md) is disable
 
 ## What to try
 
-- **/** is the Russian review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media is a reference link only.
+- **/** is the English review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media is a reference link only.
 - **/brief** shows ten records at a time, recent draft keys, source coverage, the revision of the bundled handbook and a batch form. See the [editor instructions](../dot/curio.md). Check the first page again after a save because records move between tabs.
-- A draft needs a supported emoji, bold headline, Russian copy and a separate primary URL. The desk checks structure. Dot is responsible for facts, originality, matching related events, timeliness, language and editorial judgment. An editor can still assign different keys to the same event.
+- A draft needs a supported emoji, bold headline, post text and a separate primary URL. The interface and editorial reasons stay in English. Russian is the default for reader-facing posts. The desk also accepts an English draft. The desk checks structure. Dot is responsible for facts, originality, matching related events, timeliness, language and editorial judgment. An editor can still assign different keys to the same event.
 - A URL is deduplicated after removing fragments and common campaign parameters. A changed story at an identical URL needs editorial review. This version does not detect edits to an existing page. Avoid links containing secrets, signed downloads or personal identifiers.
 - A unique event key prevents concurrent drafts for the same event. Each decision carries a handbook hash and a version. Stale submissions roll back the batch. Identical retries return the saved result. Empty checks with the same revision share a receipt.
 

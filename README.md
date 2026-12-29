@@ -1,6 +1,6 @@
 # Curio
 
-A Russian-language Telegram news editor for people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
+An English-language editor for a Russian-language Telegram channel serving people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
 **Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys it only from the dedicated release branch. The session experiment retains its main-branch deployment. [Private Telegram controls](docs/telegram.md) are implemented but disabled by default. Scheduled research and channel publishing remain disconnected.
 

@@ -75,6 +75,7 @@ test('wrong secret, wrong sender, wrong chat and group callbacks cannot reach ow
   assert.equal((await db.prepare('SELECT count(*) n FROM handled').first()).n,0);
   assert.equal((await db.prepare('SELECT paused FROM controls').first()).paused,0);
   const a = await send(4,msg('/start'));
+  assert.doesNotMatch(a.text,/\p{Script=Cyrillic}/u);
   assert.equal(a.method,'sendMessage');
   assert.equal(a.chat_id,owner);
   assert.equal(a.protect_content,true);
@@ -85,10 +86,10 @@ test('forwarded commands become leads, links deduplicate, text excerpts stay ine
   const forwarded = msg('/pause',{forward_origin:{type:'hidden_user'}});
   const replies = await Promise.all([send(1,forwarded),send(1,forwarded)]);
   assert.equal(replies.filter(Boolean).length,1);
-  assert.match((await send(2,forwarded)).text,/Уже есть/);
+  assert.match((await send(2,forwarded)).text,/Already/);
   const link = {type:'text_link',url:'https://demo.example/item?utm_source=x'};
   await send(3,msg(undefined,{caption:'Новый редактор',caption_entities:[link]}));
-  assert.match((await send(4,msg('https://demo.example/item'))).text,/Уже есть/);
+  assert.match((await send(4,msg('https://demo.example/item'))).text,/Already/);
   await send(5,msg('Канал',{forward_origin:{type:'channel',chat:{username:'sample_news'},message_id:20}}));
   assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,3);
   assert.equal((await db.prepare('SELECT paused FROM controls').first()).paused,0);
@@ -102,16 +103,16 @@ test('forwarded commands become leads, links deduplicate, text excerpts stay ine
 test('pause blocks new editorial work, accepts leads and ignores a delayed resume',async t=>{
   const {send,editor} = await setup(t);
   const {submit,brief} = await editor();
-  assert.match((await send(11,msg('/pause',{message_id:11}))).text,/на паузе/);
+  assert.match((await send(11,msg('/pause',{message_id:11}))).text,/paused/);
   await send(10,msg('/resume',{message_id:10}));
-  assert.match(await brief(),/Пауза/);
+  assert.match(await brief(),/Paused/);
   assert.equal((await submit('collect')).status,423);
   assert.equal((await submit('batch')).status,423);
-  assert.match((await send(12,msg('https://demo.example/x'))).text,/очереди/);
-  assert.match((await send(13,msg('/resume',{message_id:13}))).text,/разрешён/);
+  assert.match((await send(12,msg('https://demo.example/x'))).text,/Queued/);
+  assert.match((await send(13,msg('/resume',{message_id:13}))).text,/enabled/);
   assert.equal((await submit('batch')).status,303);
   assert.equal(await send(11,msg('/pause',{message_id:11})),null);
-  assert.match((await send(14,msg('/status'))).text,/разрешён/);
+  assert.match((await send(14,msg('/status'))).text,/enabled/);
   assert.match((await send(15,msg('/sources'))).text,/arXiv/);
 });
 
@@ -133,13 +134,15 @@ test('one current rating per dimension per draft version, optional, reversible, 
   const {db,send,editor} = await setup(t);
   await send(1,msg('Новый редактор https://demo.example/editor'));
   const {brief,submit} = await editor();
-  const draft = { id:1,version:0,state:'draft',event:'editor-v2',reason:'Новая функция',
+  const draft = { id:1,version:0,state:'draft',event:'editor-v2',reason:'New feature',
     body:'🛠 **Новый редактор**\nПоддерживает локальный запуск.',evidence:'https://demo.example/editor' };
   assert.equal((await submit('batch',[draft])).status,303);
   assert.match((await send(2,msg('/drafts'))).text,/\/draft_1/);
   const preview = await send(3,msg('/draft_1'));
   assert.match(preview.text,/Новый редактор/);
   const keys = preview.reply_markup.inline_keyboard;
+  assert.match(preview.text,/Private preview/);
+  assert.doesNotMatch(JSON.stringify(keys),/\p{Script=Cyrillic}/u);
   assert.equal(keys[0][0].url,draft.evidence);
   const count = async () => (await db.prepare('SELECT count(*) n FROM feedback').first()).n;
   assert.equal(await count(),0);
@@ -152,11 +155,11 @@ test('one current rating per dimension per draft version, optional, reversible, 
   assert.equal(await count(),3);
   assert.match(await brief(),/rewrite/);
   assert.doesNotMatch(await brief(),/love/);
-  assert.match((await send(8,msg('/stats'))).text,/Полезно/);
+  assert.match((await send(8,msg('/stats'))).text,/Useful/);
   await send(9,tap(keys[3][0].callback_data));
   assert.equal(await count(),0);
   assert.equal((await submit('batch',[{...draft,version:1}])).status,303);
-  assert.match((await send(10,vote)).text,/Обновите/);
+  assert.match((await send(10,vote)).text,/Refresh/);
   assert.equal(await count(),0);
-  assert.match((await send(11,msg('/missed'))).text,/Нет пропущенных/);
+  assert.match((await send(11,msg('/missed'))).text,/No skipped/);
 });

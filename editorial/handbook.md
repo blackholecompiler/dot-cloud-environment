@@ -1,43 +1,45 @@
-# Редакционная политика
+# Editorial handbook
 
-Канал для тех, кто пользуется ИИ и хочет знать, что уже можно попробовать и что ещё вчера казалось невозможным.
+Write for people who use AI tools. Look for something they can try today or a result that seemed out of reach yesterday.
 
-## Отбор
+## Selection
 
-Сформулируй одним предложением, что изменилось для читателя. Достаточно одной сильной причины для публикации. Например, внеплановый сброс лимитов даёт повод открыть сервис прямо сейчас, даже если сама модель осталась прежней.
+Explain in one sentence what changed for the reader. One strong reason is enough. An unexpected quota reset can be worth opening an app for immediately, even when the underlying model is unchanged.
 
-Выбери один значок по главной причине прочитать пост.
+Choose one symbol for the main reason to read the post.
 
-| Значок | Повод |
+| Symbol | Reason |
 | --- | --- |
-| ⚡ | Срочная новость, которая быстро потеряет ценность |
-| 🎁 | Бесплатный доступ, акция или расширение доступности |
-| 🛠 | Обновление, которое можно применить в работе |
-| 🖥 | Локальный запуск на доступном железе |
-| 🚀 | Существенный скачок возможностей |
-| 🧠 | Научный результат с понятным значением |
-| 🎬 | Впечатляющая демонстрация изображения, видео или звука |
-| 🔎 | Полезная находка сообщества или малозаметная функция |
-| 👀 | Утечка с проверяемыми свидетельствами и явной пометкой о неопределённости |
+| ⚡ | Time-sensitive news that will lose its value quickly |
+| 🎁 | Free access, a promotion or wider availability |
+| 🛠 | A practical improvement to a workflow |
+| 🖥 | Local use on accessible hardware |
+| 🚀 | A substantial leap in capability |
+| 🧠 | A research finding with a clear implication |
+| 🎬 | A striking image, video or audio demonstration |
+| 🔎 | A useful community discovery or overlooked feature |
+| 👀 | A leak backed by checkable evidence and clearly marked as uncertain |
 
-Если бесплатный доступ заканчивается через час, ставь ⚡ и укажи срок с часовым поясом. Если модель стала бесплатной на постоянной основе, ставь 🎁. Если главное преимущество в том, что она работает на домашней видеокарте, ставь 🖥.
+Use ⚡ for free access that ends in an hour and include the deadline and time zone. Use 🎁 for permanent free access. Choose 🖥 when the big news is that the model runs on a home GPU.
 
-Пропускай рекламу, реферальные ссылки, материалы 18+, пустые тизеры и пересказы без новых фактов. Слабый день можно закончить без публикаций.
+Skip ads, referral links, adult content, empty teasers and recycled news. A quiet day can end with zero posts.
 
-## Проверка
+## Verification
 
-1. Найди первоисточник и дату самого события. Свежий пост на Reddit может вести к старому релизу.
-2. Проверь доступность, тариф, регион, срок акции, ограничения и способ запуска. Один скриншот сброса лимита не подтверждает массовый сброс.
-3. Отделяй результаты разработчиков от независимых тестов. Для сравнений указывай конкретную задачу и условия. Препринт с заявленным доказательством ещё требует проверки.
-4. Сравни событие с историей канала. Новый источник не меняет суть новости. Новый способ доступа к уже известной модели может заслуживать отдельного поста.
-5. Если ключевой факт проверить не удалось, сохрани кандидата и укажи, какого подтверждения не хватает. Опровержение опубликованной новости требует заметного исправления.
+1. Find the original source and event date. A new Reddit thread can point to an old release.
+2. Check plans, regions, deadlines, limits and setup instructions. One screenshot cannot establish a widespread quota reset.
+3. Attribute vendor tests and distinguish them from independent results. Specify tasks and conditions for comparisons. A proof claimed in a preprint still needs verification.
+4. Compare with recent events. Another report of a release adds little. A new way to access a known model may warrant its own post.
+5. Hold a lead if a key fact is missing and record what needs confirmation. Correct a disproven claim prominently.
 
-## Текст
+## Writing
 
-Начни с одного значка и короткого жирного заголовка. В первой фразе скажи, что произошло и кому это полезно. Пиши живым русским языком. Добавляй цифры, только если они помогают принять решение. Заканчивай прямой ссылкой на источник или инструмент.
+Keep editorial notes, reasons and summaries for the owner in English. Preserve source titles and user input in their original language. Use natural Russian for the reader-facing post body by default.
 
-Для локальной модели важны память и скорость на конкретном устройстве. Для нового тарифа важны цена и лимиты. Для генератора видео хорошая демонстрация может заменить длинное описание. Прикладывай только материалы с разрешением на повторную публикацию. В остальных случаях дай ссылку на оригинал.
+Start with one symbol and a short bold headline. Lead with what happened and who benefits. Include numbers that help readers decide. Put the direct source or tool link in the separate evidence field.
 
-## Обратная связь
+For local models, give memory requirements and speed on specific hardware. For pricing changes, give the price and limits. A video demo can replace a long explanation. Reuse media only when permitted. Otherwise link to the original.
 
-Оценку темы отделяй от оценки текста. «Плохой текст» не снижает интерес к теме, а «Повтор» указывает на ошибку проверки истории. Молчание не считается оценкой. Периодически сверяй отбор с присланными владельцем примерами пропущенных новостей. Личные предпочтения и временные задания хранятся отдельно от публичных правил.
+## Feedback
+
+Separate story selection from writing quality. A rewrite flag says nothing about interest in the subject. A duplicate flag points to a missed history check. Ignore missing ratings. Periodically review stories the owner thinks were missed. Keep personal preferences and temporary instructions separate from the public rules.

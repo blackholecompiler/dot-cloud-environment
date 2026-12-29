@@ -1,13 +1,13 @@
 # Curio in a private Telegram chat
 
-The private chat is the owner's everyday interface. Dot uses the paired browser at `/brief`. The two interfaces share a separate editorial D1 database. The original session trial has no Telegram route.
+The private chat is the owner's everyday interface. Controls, feedback labels and summaries are in English. News posts can be in Russian. Dot uses the paired browser at `/brief`. The two interfaces share a separate editorial D1 database. The original session trial has no Telegram route.
 
 ## A first pass
 
 1. Send `/start` in the private chat. Forward a public post, paste a public HTTPS link, or forward a short text excerpt. Curio queues the first usable HTTPS link, a public channel permalink if available, or a text lead. It never follows the submitted URL. Include a short description with a bare link to make review easier. Avoid private conversations, credentials, signed downloads and personal information.
-2. Use `/watch 7d Локальный запуск на Mac` to set a temporary interest. Choose `30d` for a month of 30 days or omit the duration for a persistent interest. Up to 12 topics can be active. `/interests` lists removal commands. Expiry hides a topic. It does not erase the database row.
+2. Use `/watch 7d Local AI on Mac` to set a temporary interest. Choose `30d` for a month of 30 days or omit the duration for a persistent interest. Up to 12 topics can be active. `/interests` lists removal commands. Expiry hides a topic. It does not erase the database row.
 3. At the next editorial pass Dot sees the incoming leads, active topics and recent ratings. Text-only leads require independent source verification. The Worker does not invoke Dot. An editorial pass must be run separately.
-4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Сбросить оценки** to clear that version. A fresh edit gets a fresh set of buttons. Ratings are context for future selection. No model is trained.
+4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Clear ratings** to clear that version. A fresh edit gets a fresh set of buttons. Ratings are context for future selection. No model is trained.
 5. Check `/missed` for holds and skips, `/profile` for current preferences, `/stats` for ratings across versions, `/status` for the queue and `/sources` for coverage. Send `/pause` to block new collection and review submissions. Reading, feedback and incoming leads remain available. Already running work can finish. `/resume` reopens the desk. Neither command can enable Telegram publishing.
 
 ## Deployment boundary
