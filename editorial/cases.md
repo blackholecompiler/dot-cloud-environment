@@ -25,3 +25,5 @@
 | A clip has permission for redistribution. Its strongest moment is a visible change of lighting. | Record the clip and terms. Lead with the change in lighting. Leave hardware benchmarks out unless they affect access. |
 | A free trial starts at 03:00 and ends at 08:00 Moscow time. | No simulated post. The offer ends before quiet hours do. |
 | A routine patch improves an obscure benchmark. | Skip unless a real reader action or a major surprise can be demonstrated. |
+| A public MP4 allows reuse, but its size and response type are unknown. | Keep the link and omit preview. Do not invent file details. Apply the link deduction. |
+| A verified short clip allows reuse with attribution. Format, size and credit are available. | Record the sample, terms and preview metadata. Preserve the credit in the private caption. |

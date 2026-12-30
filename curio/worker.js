@@ -56,7 +56,7 @@ async function submit(db, rows, revision, path, quietSlot = null) {
   if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
   let items;
   try { items = rows.map(review); }
-  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link. For ranked drafts check verification, 0–5 scores, UTC dates and media rights in the handbook.'); }
+  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link. For ranked drafts check verification, 0–5 scores, UTC dates, media rights and preview metadata in the handbook.'); }
   const ids = [...new Set(items.map(r => r.id))];
   if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
   // A quiet review gets a separate receipt each trial hour. Replays within it remain idempotent.

@@ -8,7 +8,7 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
   const mf = new Miniflare(convertV4MiniflareOptions({
     cf: false, host: '127.0.0.1', https: true,
     compatibilityDate: '2026-01-15', modules: [
-      ...['worker','view','sources','telegram','assistant','trial','selection'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
+      ...['worker','view','sources','telegram','assistant','trial','selection','media'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
       { type:'Text', path:'editorial/handbook.md' }
     ],
     bindings: { COLLECT: collect, ...bindings }, d1Databases: ['DB'], outboundService

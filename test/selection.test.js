@@ -17,9 +17,12 @@ test('scoring distinguishes text, direct samples with terms, stills, links and m
   assert.equal(score(readRank(rank,text)).points,94);
   for (const [asset,expected] of [['video',94],['image',82],['link',71],['none',56]]) {
     const rights = ['video','image'].includes(asset) ? 'https://demo.example/terms' : null;
-    const item = readRank({...video,asset,rights},asset==='none'?{...demo,media:null}:demo);
+    const preview = rights ? {mime:asset === 'video' ? 'video/mp4' : 'image/png',bytes:12345,credit:'Example'} : null;
+    const item = readRank({...video,asset,rights,preview},asset==='none'?{...demo,media:null}:demo);
     assert.equal(score(item).points,expected);
   }
+  const reference = readRank({...video,asset:'video',rights:'https://demo.example/terms'},demo);
+  assert.equal(score(reference).points,71);
   assert.throws(()=>readRank(rank,{...demo,media:null}));
   assert.throws(()=>readRank({...video,asset:'video'},demo));
   assert.throws(()=>readRank({...video,asset:'video',rights:'javascript:fail'},demo));

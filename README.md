@@ -8,7 +8,7 @@ Use the [private chat guide](docs/telegram.md) for forwarding, draft review, opt
 
 ## Daily selection preview
 
-This branch adds an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. It simulates Moscow posting times on request. Apply editorial migration 0005 before rollout. The preview has no delivery path to a channel and does not change the active trial.
+This branch adds an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. Eligible drafts offer a [private photo, video or audio preview](docs/telegram.md#private-media-previews) on request. It simulates Moscow posting times on request. Apply editorial migration 0005 before rollout. The preview has no delivery path to a channel and does not change the active trial.
 
 ## First experiment
 

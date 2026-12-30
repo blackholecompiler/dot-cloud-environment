@@ -4,7 +4,7 @@ This is a separate Worker and database. The [owner chat](telegram.md) is disable
 
 ## What to try
 
-- **/** is the English review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media is a reference link only.
+- **/** is the English review desk. Add an HTTPS link and title, inspect sources, hold a claim for verification, skip it or save a draft with a reason, event key and evidence. Moving a draft to hold or skip clears its copy. Media stays a reference in the desk. A checked sample can be previewed on request in the private chat.
 - **/brief** shows ten records at a time, recent draft keys, source coverage, the revision of the bundled handbook and a batch form. See the [editor instructions](../dot/curio.md). Check the first page again after a save because records move between tabs.
 - A draft needs a supported emoji, bold headline, post text and a separate primary URL. The interface and editorial reasons stay in English. Russian is the default for reader-facing posts. The desk also accepts an English draft. The desk checks structure. Dot is responsible for facts, originality, matching related events, timeliness, language and editorial judgment. An editor can still assign different keys to the same event.
 - A URL is deduplicated after removing fragments and common campaign parameters. A changed story at an identical URL needs editorial review. This version does not detect edits to an existing page. Avoid links containing secrets, signed downloads or personal identifiers.
@@ -14,7 +14,7 @@ This is a separate Worker and database. The [owner chat](telegram.md) is disable
 
 Apply migration 0005 to the editorial database **before** deploying this branch. Existing installations with 0001–0004 need only 0005. The migration adds an empty table and an index. No draft or rating is rewritten. The previous Worker can ignore both additions.
 
-Each verified candidate can include the [handbook rank object](../editorial/handbook.md#shortlist). The Worker validates its shape and calculates points. A URL is a reference. There is no media download, rights verification service, upload or send. Check the original terms before any reuse. Edit or remove rank when changing a draft, especially the media, deadline or evidence. The score is attached to one version in the same transaction as the decision.
+Each verified candidate can include the [handbook rank object](../editorial/handbook.md#shortlist). The Worker validates its shape and calculates points. The Worker stores references and metadata. Telegram retrieves a sample only on an explicit private preview command. The Worker does not verify rights or fetch the file. Check the original terms before any reuse. Edit or remove rank when changing a draft, especially the media, deadline or evidence. The score is attached to one version in the same transaction as the decision.
 
 See [the private command guide](telegram.md#daily-shortlist) for replay semantics. Scheduled collection is unchanged. No Telegram token or extra cron job is required.
 

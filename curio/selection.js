@@ -1,3 +1,4 @@
+import { mediaCommand, previewInfo } from './media.js';
 import { link } from './sources.js';
 
 const weights = { wow:6, usefulness:5, relevance:4, novelty:3, presentation:2 };
@@ -32,6 +33,7 @@ export function readRank(input, draft) {
   if (asset !== 'none' && asset !== 'link') {
     rank.rights = link(input.rights);
   } else if (input.rights != null) throw Error('rights');
+  if (input.preview != null) rank.preview = previewInfo(rank,draft.media,input.preview);
   rank.occurred = instant(input.occurred);
   if (input.expires != null) {
     rank.expires = instant(input.expires);
@@ -43,14 +45,14 @@ export function readRank(input, draft) {
 export function score(rank) {
   const base = Object.entries(weights).reduce((sum,[key,w]) => sum + w * rank[key],0);
   // A poster is useful for a clip, but cannot demonstrate motion or sound.
-  const penalty = rank.need === 'text' || rank.asset === rank.need ? 0 :
-    rank.asset === 'none' ? 38 : rank.asset === 'link' ? 23 : 12;
+  const penalty = rank.need === 'text' ? 0 : rank.asset === 'none' ? 38 :
+    !rank.preview ? 23 : rank.asset === rank.need ? 0 : 12;
   return { points:Math.max(0,base-penalty), penalty };
 }
 
 export function describe(rank) {
   const {points,penalty} = score(rank);
-  const asset = rank.asset === 'none' ? 'text only' : rank.asset === 'link' ? 'demo link' : rank.asset + ' candidate';
+  const asset = rank.asset === 'none' ? 'text only' : !rank.preview ? 'demo link' : rank.asset + ' preview';
   return points + '/100 · ' + asset + (penalty ? ' (−' + penalty + ' for missing ' + rank.need + ')' : '');
 }
 
@@ -100,7 +102,7 @@ function replay(picks,start) {
 export async function today(db, now = Math.floor(Date.now()/1000)) {
   const [control, drafts] = await db.batch([
     db.prepare('SELECT paused FROM controls WHERE slot=1'),
-    db.prepare(`SELECT l.id,l.event,l.reviewed,substr(l.body,1,160) AS body,k.details,
+    db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,substr(l.body,1,160) AS body,k.details,
       EXISTS(SELECT 1 FROM feedback f WHERE f.lead_id=l.id AND f.version=l.version
         AND f.rating IN ('dislike','repeat')) AS blocked
       FROM leads l LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
@@ -116,8 +118,10 @@ export async function today(db, now = Math.floor(Date.now()/1000)) {
     '',
     ...selected.map(r=>{
       const title = r.body.split('**')[1]?.split('\n')[0] || 'Draft';
+      const command = mediaCommand(r,r.rank);
       return '/draft_' + r.id + ' · ' + Array.from(title).slice(0,96).join('') +
-        '\n' + describe(r.rank) + (stop ? '' : ' · ' + r.time);
+        '\n' + describe(r.rank) + (stop ? '' : ' · ' + r.time) +
+        (command ? '\nPreview ' + command : '');
     }),
     ...(selected.length ? [] : ['No picks yet.']),
     '',

@@ -64,7 +64,17 @@ Set occurred to the verified event time in UTC, including seconds. Use expires f
 
 Choose need from text, video, image or audio based on what a reader needs to judge the story. Quota changes can be text. Motion, image and voice stories need the corresponding example. A movie symbol requires a non-text need. Seek an official sample. Use asset none without media, or link with a separate HTTPS media URL on the draft when only a demo page or uncertain reuse terms are available. For a checked reusable sample use asset video, image or audio, supply the direct sample URL in media, and include the HTTPS terms URL in rank.rights. Confirm permission and attribution requirements yourself. Never infer reuse rights from a public URL. Never submit credentials, tracking links or signed URLs.
 
-The Worker subtracts 38 points for missing required media, 23 for a link alone and 12 for a different format. Text-first news has no penalty. /today previews up to six strong candidates. Publishing remains off.
+For a private Telegram preview, add preview inside rank only after checking the actual file, credit, size and MIME type. Use a public, stable, direct HTTPS file on a public hostname with no login, query or fragment. Keep the reuse terms URL in rights. Confirm the use is allowed with that credit. Never guess metadata or claim a file is cleared without checking. Use speech or sound effects for audio. Leave music discoveries as links. Avoid protected soundtracks in clips.
+
+Example of preview inside rank
+
+```json
+{"mime":"video/mp4","bytes":1240000,"credit":"Example Lab"}
+```
+
+Allowed previews are JPEG or PNG up to 5,000,000 bytes, MP4 video up to 20,000,000 bytes and MP3 or M4A audio up to 20,000,000 bytes. Use image/jpeg, image/png, video/mp4, audio/mpeg or audio/mp4. Credit is a single line of up to 120 characters. When in doubt, keep a demo link and omit preview. Only an eligible preview earns the full media score for a matching visual or audio story.
+
+The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six strong candidates. Publishing remains off.
 
 ## Feedback
 
