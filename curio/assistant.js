@@ -198,11 +198,16 @@ export async function answer(db, command, collect) {
     case '/today': return today(db);
     case '/pause': case '/resume': case '/status': return status(db,collect);
     case '/sources': {
-      const rows = (await db.prepare('SELECT * FROM sources').all()).results;
+      const [checks,delays] = await db.batch([
+        db.prepare('SELECT * FROM sources'),
+        db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()')
+      ]);
       return sources.map(feed => {
-        const s = rows.find(r=>r.name===feed.name);
+        const s = checks.results.find(r=>r.name===feed.name);
+        const delay = delays.results.find(r=>r.provider===feed.provider);
         return feed.name + '\n' + (s ? s.state + ' · +' + s.added + ' · ' + utc(s.attempted) +
-          '\nLast success · ' + utc(s.succeeded) : 'Never checked');
+          '\nLast success · ' + utc(s.succeeded) : 'Never checked') +
+          (delay ? '\nProvider wait until ' + utc(delay.retry_at) : '');
       }).join('\n\n');
     }
     case '/stats': {

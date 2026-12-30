@@ -9,7 +9,7 @@ const clock = time => new Date((time + moscow)*1000).toISOString().slice(11,16);
 
 function instant(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value) ||
-      new Date(value).toISOString() !== value.replace('Z','.000Z')) throw Error('UTC timestamp');
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString() !== value.replace('Z','.000Z')) throw Error('UTC timestamp');
   return value;
 }
 
@@ -20,7 +20,7 @@ export function readRank(input, draft) {
   const rank = { verified:true };
   for (const key of Object.keys(weights)) {
     const n = input[key];
-    if (!Number.isInteger(n) || n < 0 || n > 5) throw Error('score');
+    if (!Number.isInteger(n) || n < 0 || n > 5) throw Error(key);
     rank[key] = n;
   }
   const { need, asset } = input;

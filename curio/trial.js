@@ -1,4 +1,4 @@
-import { collect } from './sources.js';
+import { collect, sources } from './sources.js';
 
 const halfHour = 1800000;
 const day = 48 * halfHour;
@@ -36,13 +36,24 @@ export async function trialReport(db,env) {
   const start = windowStart(env);
   if (start === null) return 'No collection trial configured.';
   const begin = start/1000, end = (start+day)/1000;
-  const [slots,batches] = await db.batch([
+  const [slots,batches,history] = await db.batch([
     db.prepare(`SELECT state,count(*) AS n FROM trial_checks WHERE slot>=? AND slot<? GROUP BY state`).bind(begin,end),
     db.prepare(`SELECT count(*) AS total,count(CASE WHEN count=0 THEN 1 END) AS quiet
-      FROM submissions WHERE created>=? AND created<?`).bind(begin,end)
+      FROM submissions WHERE created>=? AND created<?`).bind(begin,end),
+    db.prepare('SELECT results FROM trial_checks WHERE slot>=? AND slot<? AND results IS NOT NULL').bind(begin,end)
   ]);
   const n = Object.fromEntries(slots.results.map(r=>[r.state,r.n]));
   const b = batches.results[0];
+  const counts = new Map(sources.map(({name})=>[name,{ok:0,failed:0,wait:0,added:0}]));
+  for (const row of history.results) {
+    for (const result of JSON.parse(row.results)) {
+      const c = counts.get(result.name);
+      if (!c || result.state === 'cooldown') continue;
+      if (result.state === 'provider wait') c.wait++;
+      else if (result.state === 'ok') { c.ok++; c.added += result.added || 0; }
+      else c.failed++;
+    }
+  }
   const phase = Date.now()<start ? 'Pending' : Date.now()<start+day ? 'Active' : 'Finished';
   return [
     'Curio · 24-hour trial · ' + phase,
@@ -51,6 +62,7 @@ export async function trialReport(db,env) {
     'OK · ' + (n.ok||0) + '   Partial · ' + (n.partial||0),
     'Paused · ' + (n.paused||0) + '   Unfinished · ' + (n.running||0),
     'Saved batches · ' + b.total + '   Quiet · ' + b.quiet,
+    ...Array.from(counts,([name,c])=>name + ' · ' + c.ok + ' OK · ' + c.failed + ' failed · ' + c.wait + ' deferred · +' + c.added),
     'Batch counts include manual reviews. Check Scheduled for actual Dot runs and /sources for coverage.',
     'Publishing off'
   ].join('\n');

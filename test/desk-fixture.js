@@ -18,7 +18,8 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
     await read('curio/migrations/0002_private.sql') + '\n' +
     await read('curio/migrations/0003_decisions.sql') + '\n' +
     await read('curio/migrations/0004_trial.sql') + '\n' +
-    await read('curio/migrations/0005_selection.sql');
+    await read('curio/migrations/0005_selection.sql') + '\n' +
+    await read('curio/migrations/0006_collectors.sql');
   await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();

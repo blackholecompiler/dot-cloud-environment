@@ -23,40 +23,74 @@ function reply(status, message, headers = {}) {
 const html = { 'Content-Type': 'text/html; charset=utf-8' };
 const back = path => reply(303, null, { Location: path });
 
-function field(s, max) {
-  if (typeof s !== 'string' || !s.trim() || s.length > max) throw Error('field');
+// Return only static field hints. Never reflect draft content or raw exceptions.
+class InvalidDecision extends Error {}
+
+function field(name, s, max) {
+  if (typeof s !== 'string' || !s.trim() || s.length > max)
+    throw new InvalidDecision(name + ' requires 1–' + max + ' characters.');
   return s.trim();
 }
 
+function urlField(name, value) {
+  try { return link(value); }
+  catch { throw new InvalidDecision(name + ' requires an HTTPS URL without credentials or a custom port (max 1024 characters).'); }
+}
+
 function review(row) {
-  const { id, version, state, reason } = row;
-  if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(version) || version < 0 ||
-      !['hold','skip','draft'].includes(state)) throw Error('review');
-  const item = { id, version, state, reason: field(reason, 400) };
+  const { id, version, state, reason } = row ?? {};
+  if (!Number.isSafeInteger(id) || id < 1) throw new InvalidDecision('Use the positive integer id from the brief.');
+  if (!Number.isSafeInteger(version) || version < 0) throw new InvalidDecision('Use the integer version from the brief.');
+  if (!['hold','skip','draft'].includes(state)) throw new InvalidDecision('Set state to hold, skip or draft.');
+  const item = { id, version, state, reason: field('reason',reason,400) };
   if (state !== 'draft') {
-    if (row.headline) item.headline = field(row.headline,160).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ').trim();
-    if (row.evidence) item.evidence = link(row.evidence);
+    if (row.headline) item.headline = field('headline',row.headline,160).replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ').trim();
+    if (row.evidence) item.evidence = urlField('evidence',row.evidence);
+    return item;
   }
-  if (state === 'draft') {
-    item.event = field(row.event, 100).toLowerCase();
-    item.body = field(row.body, 3000);
-    item.evidence = link(row.evidence);
-    item.media = row.media ? link(row.media) : null;
-    if (row.rank != null && row.rank !== '') {
-      item.rank = readRank(typeof row.rank === 'string' ? JSON.parse(row.rank) : row.rank,item);
+  item.event = field('event',row.event,100).toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event))
+    throw new InvalidDecision('event needs two or more hyphen-separated parts using a–z and 0–9, e.g. editor-release.');
+  item.body = field('body',row.body,3000);
+  if (!/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
+      !/[\p{L}]/u.test(item.body.split('**').slice(2).join('')))
+    throw new InvalidDecision('Start body with one handbook emoji, a space, **Headline** and a separate sentence.');
+  if (/https?:\/\//i.test(item.body))
+    throw new InvalidDecision('Remove links from body. Use the evidence and media fields.');
+  item.evidence = urlField('evidence',row.evidence);
+  item.media = row.media ? urlField('media',row.media) : null;
+  if (row.rank != null && row.rank !== '') {
+    try { item.rank = readRank(typeof row.rank === 'string' ? JSON.parse(row.rank) : row.rank,item); }
+    catch (error) {
+      const hint = error.message;
+      if (error instanceof SyntaxError) throw new InvalidDecision('Check the JSON syntax of rank.');
+      if (/^(wow|usefulness|novelty|relevance|presentation)$/.test(hint))
+        throw new InvalidDecision('rank.' + hint + ' needs a whole number from 0 to 5.');
+      const hints = new Map([
+        ['verification','Only rank verified drafts. Omit rank for leaks or unverified stories.'],
+        ['media','Check rank.need and rank.asset. Use a media URL unless asset is none. 🎬 requires non-text media.'],
+        ['rights','Supply rank.rights only for image, video or audio assets.'],
+        ['link','rank.rights needs an HTTPS link to reuse terms.'],
+        ['media preview','Check rank.preview MIME type, bytes, credit and direct URL. Omit preview if uncertain.'],
+        ['UTC timestamp','Use UTC seconds for rank.occurred and optional rank.expires, e.g. 2026-01-01T10:00:00Z.'],
+        ['expired','rank.expires must be later than rank.occurred.']
+      ]);
+      throw new InvalidDecision(hints.get(hint) || 'Check rank against the handbook example.');
     }
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event) ||
-        !/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
-        !/[\p{L}]/u.test(item.body.split('**').slice(2).join('')) || /https?:\/\//i.test(item.body)) throw Error('draft');
   }
   return item;
 }
 
 async function submit(db, rows, revision, path, quietSlot = null) {
   if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
-  let items;
-  try { items = rows.map(review); }
-  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link. For ranked drafts check verification, 0–5 scores, UTC dates, media rights and preview metadata in the handbook.'); }
+  const items = [];
+  for (const [index,row] of rows.entries()) {
+    try { items.push(review(row)); }
+    catch (error) {
+      const hint = error instanceof InvalidDecision ? error.message : 'Check the decision fields.';
+      return reply(400, 'Decision ' + (index+1) + ' of ' + rows.length + ' · ' + hint + ' No changes saved.');
+    }
+  }
   const ids = [...new Set(items.map(r => r.id))];
   if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
   // A quiet review gets a separate receipt each trial hour. Replays within it remain idempotent.

@@ -77,8 +77,8 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   const calls = [];
   const {db,post,get} = await open(t,'on', async req => {
     calls.push(req.url);
-    if (req.url.includes('Comfy-Org')) return Response.redirect('https://untrusted.example/',302);
-    if (req.url.includes('anomalyco')) return new Response(null,{status:429});
+    if (req.url.includes('anomalyco')) return Response.redirect('https://untrusted.example/',302);
+    if (req.url.includes('Comfy-Org')) return new Response(null,{status:429});
     if (req.url.includes('ollama')) return Response.json([
       {tag_name:'v1',html_url:'https://github.com/ollama/ollama/releases/tag/v1',published_at:'2026-01-01T00:00:00Z'},
       {prerelease:true}, {draft:true}
@@ -100,6 +100,7 @@ test('fixed source URLs, isolated failure, Atom, repeat polling and cooldown', a
   assert.match(brief,/Test &amp; models/);
   assert.match(brief,/ollama\/ollama · v1/);
   await db.prepare('UPDATE sources SET attempted=0').run();
+  await db.prepare('UPDATE source_delays SET retry_at=0').run();
   await poll();
   assert.equal(calls.length,8);
   assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,2);
@@ -115,7 +116,10 @@ test('bounded trial claims 48 half hours once, records pauses and failures, stop
   const env = {DB:db,CURIO_TRIAL_UTC:new Date(start).toISOString()};
   const half = 1800000;
   let calls = 0;
-  const run = async () => [{name:'test',state:++calls===1 ? 'HTTP 429' : 'ok'}];
+  const run = async () => [
+    {name:'ollama/ollama',state:++calls===1 ? 'HTTP 429' : 'ok',added:calls===2 ? 3 : 0},
+    {name:'arXiv · cs.AI',state:calls===1 ? 'provider wait' : 'cooldown'}
+  ];
   const check = (i,time=start+i*half) => collectSlot(env,start+i*half,time,run);
   await check(-1);
   await check(0,start+half);
@@ -137,6 +141,8 @@ test('bounded trial claims 48 half hours once, records pauses and failures, stop
   assert.match(report,/Partial · 1/);
   assert.match(report,/Paused · 1/);
   assert.match(report,/OK · 46/);
+  assert.ok(report.includes('ollama/ollama · 46 OK · 1 failed · 0 deferred · +3'));
+  assert.ok(report.includes('arXiv · cs.AI · 0 OK · 0 failed · 1 deferred · +0'));
 });
 
 test('Atom metadata after self-closing categories reaches the inbox',async t=>{
@@ -166,4 +172,110 @@ test('Atom metadata after self-closing categories reaches the inbox',async t=>{
   assert.equal(rows[1].title,'Samples & tests 2');
   assert.equal(rows[0].url,'https://arxiv.org/abs/2601.01231');
   assert.equal(rows[0].published,Date.parse('2026-01-02T00:00:00Z')/1000);
+});
+
+test('provider wait is shared across GitHub sources, survives a new poll and clears on recovery',async t=>{
+  let blocked = true;
+  const calls = [];
+  const {db,post,get} = await open(t,'on',req=>{
+    calls.push(req.url);
+    assert.equal(req.headers.has('authorization'),false);
+    if (req.url.includes('arxiv.org')) return new Response(
+      '<feed xmlns:opensearch="urn:fixture"><opensearch:totalResults>0</opensearch:totalResults></feed>');
+    if (blocked) return new Response('Do not retain this body',{status:403,headers:{
+      'x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.floor(Date.now()/1000)+3600)
+    }});
+    return Response.json([]);
+  });
+  const poll = () => post({action:'collect'});
+  await poll();
+  assert.equal(calls.length,2);
+  assert.match(calls[1],/arxiv/);
+  const page = await get();
+  assert.match(page,/HTTP 403 · rate limited/);
+  assert.match(page,/Provider wait until/);
+  assert.doesNotMatch(page,/Do not retain/);
+  await db.prepare('UPDATE sources SET attempted=0').run();
+  await poll();
+  assert.equal(calls.length,3);
+  assert.match(calls[2],/arxiv/);
+  blocked = false;
+  await db.prepare('UPDATE source_delays SET retry_at=0').run();
+  await poll();
+  assert.equal(calls.length,6);
+  assert.equal((await db.prepare("SELECT count(*) n FROM sources WHERE state='ok'").first()).n,4);
+  assert.doesNotMatch(await get(),/Provider wait until/);
+});
+
+test('ETag follows its successful source only, errors retain last success, 304 does not duplicate',async t=>{
+  let phase = 0;
+  const tags = [];
+  const {db,post,get} = await open(t,'on',req=>{
+    const tag = req.headers.get('if-none-match');
+    if (!req.url.includes('ollama')) {
+      tags.push(tag);
+      if (req.url.includes('anomalyco')) return new Response(null,{status:403});
+      if (req.url.includes('arxiv.org')) return new Response('<html>bad</html>');
+      return Response.json([]);
+    }
+    tags.push(tag);
+    if (phase===0) return Response.json([{tag_name:'v2',html_url:'https://github.com/ollama/ollama/releases/tag/v2',
+      published_at:'2026-01-03T02:00:00Z'}],{headers:{etag:'W/"fixture"'}});
+    if (phase===1) return new Response('invalid',{headers:{etag:'"bad"'}});
+    return new Response(null,{status:304});
+  });
+  const poll = async () => {
+    await db.prepare('UPDATE sources SET attempted=0').run();
+    await post({action:'collect'});
+    return db.prepare("SELECT * FROM sources WHERE name='ollama/ollama'").first();
+  };
+  const first = await poll();
+  assert.equal(first.added,1);
+  assert.match(await get(),/HTTP 403 · access denied/);
+  assert.match(await get(),/invalid feed · expected Atom XML/);
+  phase++;
+  const second = await poll();
+  assert.match(second.state,/invalid feed/);
+  assert.equal(second.succeeded,first.succeeded);
+  phase++;
+  const last = await poll();
+  assert.equal(last.state,'ok');
+  assert.equal(last.added,0);
+  assert.equal((await db.prepare('SELECT count(*) n FROM leads').first()).n,1);
+  assert.deepEqual(tags,[null,null,null,null,'W/"fixture"',null,null,null,'W/"fixture"',null,null,null]);
+});
+
+test('rate-limit hints respect reset, Retry-After, provider isolation and increasing delays', async()=>{
+  const {delayFor} = await import('../curio/sources.js');
+  const now = 1767225600;
+  const wait = (status,headers={},streak=0,provider='github') =>
+    delayFor(new Response(null,{status,headers}),provider,now,streak)?.until;
+  assert.equal(wait(403),undefined);
+  assert.equal(wait(403,{'x-ratelimit-remaining':'2'}),undefined);
+  assert.equal(wait(429,{'retry-after':'5400'}),now+5400);
+  assert.equal(wait(503,{'retry-after':new Date((now+7200)*1000).toUTCString()}),now+7200);
+  const exhausted = {'x-ratelimit-remaining':'0','x-ratelimit-reset':String(now+3800)};
+  assert.equal(wait(200,exhausted),now+3801);
+  assert.equal(wait(403,exhausted,0,'arxiv'),undefined);
+  assert.equal(wait(429,{'retry-after':'garbage'},2),now+7200);
+});
+
+test('batch errors identify position and field, never echo user data or partially apply',async t=>{
+  const {db,batch,post} = await open(t);
+  await post({action:'add',title:'Example',url:'https://demo.example/item'});
+  const first = {id:1,version:0,state:'hold',reason:'Check dates'};
+  const second = {id:2,version:0,state:'draft',event:'demo-release',body:'⚡ **A change**\nCheck it today.',
+    evidence:'https://demo.example/news',reason:'Private example'};
+  for (const [invalid,field] of [[{event:'private example'},'event'],[{body:'private example'},'body'],
+    [{evidence:'private example'},'evidence'],[{rank:{verified:true,wow:9}},'rank.wow'],
+    [{rank:'private example'},'JSON syntax of rank']]) {
+    const res = await batch([first,{...second,...invalid}]);
+    assert.equal(res.status,400);
+    const msg = await res.text();
+    assert.match(msg,/Decision 2 of 2/);
+    assert.ok(msg.includes(field));
+    assert.doesNotMatch(msg,/private example/i);
+  }
+  assert.equal((await db.prepare('SELECT version FROM leads').first()).version,0);
+  assert.equal((await db.prepare('SELECT count(*) n FROM submissions').first()).n,0);
 });

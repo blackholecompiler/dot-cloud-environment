@@ -70,14 +70,15 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
   const brief = url.pathname === '/brief';
   const state = Object.hasOwn(states, q.get('state')) ? q.get('state') : 'new';
   const offset = /^\d{1,6}$/.test(q.get('offset')) ? Number(q.get('offset')) : 0;
-  const [leads, totals, checks, drafts] = await db.batch([
+  const [leads, totals, checks, drafts, delays] = await db.batch([
     db.prepare(`SELECT l.*,d.headline,k.details FROM leads l
       LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
       LEFT JOIN decisions d ON d.lead_id=l.id AND d.version=l.version
       WHERE l.state=? ORDER BY (l.state='new' AND l.source='Telegram') DESC,l.discovered DESC,l.id DESC LIMIT 10 OFFSET ?`).bind(state,offset),
     db.prepare('SELECT state,count(*) AS n FROM leads GROUP BY state'),
     db.prepare('SELECT * FROM sources ORDER BY name'),
-    db.prepare("SELECT event,title FROM leads WHERE state='draft' ORDER BY reviewed DESC LIMIT 20")
+    db.prepare("SELECT event,title FROM leads WHERE state='draft' ORDER BY reviewed DESC LIMIT 20"),
+    db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()')
   ]);
   for (const r of leads.results) if (r.url.startsWith('urn:curio:')) r.url = null;
   const stop = await paused(db);
@@ -92,9 +93,11 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     <button>Add to inbox</button></form></details>`;
   const status = sources.map(feed => {
     const row = checks.results.find(r => r.name === feed.name);
+    const delay = delays.results.find(r=>r.provider===feed.provider);
     return '<p><b>' + esc(feed.name) + '</b><br><small>' + (row ?
       esc(row.state) + ' · +' + row.added + ' · ' + time(row.attempted) + '<br>Last success ' + time(row.succeeded)
-      : 'Never checked') + '</small></p>';
+      : 'Never checked') +
+      (delay ? '<br>Provider wait until ' + time(delay.retry_at) + ' UTC' : '') + '</small></p>';
   }).join('') + (enabled ? form('collect', rev) + '<button>Check sources</button></form>' :
     (trialHour(env) !== null ? '<small>Timed collection active · automatic checks only</small>' : '<small>Collection off</small>'));
   const notice = q.has('added') ? (q.get('added') === '1' ? 'Added to inbox' : 'This link is already in Curio') :
