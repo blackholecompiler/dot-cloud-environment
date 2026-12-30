@@ -10,6 +10,14 @@ This is a separate Worker and database. The [owner chat](telegram.md) is disable
 - A URL is deduplicated after removing fragments and common campaign parameters. A changed story at an identical URL needs editorial review. This version does not detect edits to an existing page. Avoid links containing secrets, signed downloads or personal identifiers.
 - A unique event key prevents concurrent drafts for the same event. Each decision carries a handbook hash and a version. Stale submissions roll back the batch. Identical retries return the saved result. Empty checks with the same revision share a receipt within each trial hour. Outside the trial they share one receipt per revision.
 
+## Daily selection preview
+
+Apply migration 0005 to the editorial database **before** deploying this branch. Existing installations with 0001–0004 need only 0005. The migration adds an empty table and an index. No draft or rating is rewritten. The previous Worker can ignore both additions.
+
+Each verified candidate can include the [handbook rank object](../editorial/handbook.md#shortlist). The Worker validates its shape and calculates points. A URL is a reference. There is no media download, rights verification service, upload or send. Check the original terms before any reuse. Edit or remove rank when changing a draft, especially the media, deadline or evidence. The score is attached to one version in the same transaction as the decision.
+
+See [the private command guide](telegram.md#daily-shortlist) for replay semantics. Scheduled collection is unchanged. No Telegram token or extra cron job is required.
+
 ## Source registry
 
 The fixed [collector registry](../curio/sources.js) accepts no input URLs from editors. The pilot stores metadata only. It never follows redirects or downloads linked papers, assets, forwarded pages or media. Source checks record attempt time, last success, latest outcome and new count. Failed sources retain prior leads and last success. Refresh is rate limited across editors using D1.
@@ -23,7 +31,7 @@ This is a sample. Releases outside the window and research between polls can be 
 
 ## Isolated setup for a future owner-approved trial
 
-1. Use a separate empty D1 database. Apply [the desk schema](../curio/migrations/0001_desk.sql), [private controls](../curio/migrations/0002_private.sql), [selection feedback](../curio/migrations/0003_decisions.sql) and [trial monitoring](../curio/migrations/0004_trial.sql) there in order. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
+1. Use a separate empty D1 database. Apply [the desk schema](../curio/migrations/0001_desk.sql), [private controls](../curio/migrations/0002_private.sql), [selection feedback](../curio/migrations/0003_decisions.sql) [trial monitoring](../curio/migrations/0004_trial.sql) and [shortlist metadata](../curio/migrations/0005_selection.sql) there in order. Use a private copy of [the config](../curio/wrangler.jsonc) with the actual binding, an isolated HTTPS hostname and permission scoped to this Worker. Do not reuse the session trial deployment token. The template disables workers.dev and previews and has no cron trigger.
 2. Serve the Worker with collection off. Compare the 64-character browser ID with the intended editor. Approve only that ID in the new database with a short expiry. The browser cookie has a fixed 48-hour maximum. Never paste the cookie or give Dot database access.
 3. Use synthetic leads first. Test replay, concurrent edits, expiry and revocation. Check that the pairing page reveals no leads, and a submitted stale form returns 403. Revoke by expiring the matching editors row. Before storing private preferences or connecting a bot, separately review access lifetime, recovery, storage retention and audit needs.
 4. After confirming source access, set the private variable `COLLECT` to `on` for one manual collection. Verify real response sizes, rate limits, fields, source timestamps and relevance. The scheduled handler remains dormant without a configured trigger. A time-limited trial uses separate release settings. A scheduled collector and a scheduled Dot review are separate decisions.

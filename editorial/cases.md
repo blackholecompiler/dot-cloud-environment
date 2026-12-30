@@ -20,3 +20,8 @@
 | --- | --- |
 | A forum promises a free local release. A lab confirms a record for running a large model on a phone but has released no files. | Draft the verified milestone if the evidence supports it. State the tested device and limits. Leave the download claim out. |
 | A second account repeats the same claim with no lab report or credible demo. The owner asks to reconsider. | Check again and hold if the essential evidence is still missing. A request alone establishes no fact. |
+| A verified quota reset has a direct check link but no picture. | Text can earn full points. Recheck the plan and deadline before suggesting a time. |
+| An impressive animation has a public demo with no reuse terms. | Record a demo link. Deduct 23 points and keep it in reserve. Never imply permission to repost it. |
+| A clip has permission for redistribution. Its strongest moment is a visible change of lighting. | Record the clip and terms. Lead with the change in lighting. Leave hardware benchmarks out unless they affect access. |
+| A free trial starts at 03:00 and ends at 08:00 Moscow time. | No simulated post. The offer ends before quiet hours do. |
+| A routine patch improves an obscure benchmark. | Skip unless a real reader action or a major surprise can be demonstrated. |

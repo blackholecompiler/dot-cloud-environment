@@ -298,3 +298,46 @@ test('trial status is private, empty reviews count once per hour, manual polling
   assert.match((await send(2,msg('/trial'))).text,/Saved batches · 1   Quiet · 1/);
   assert.match((await send(3,msg('/status'))).text,/Collection setting · on/);
 });
+
+test('ranked drafts reach only the private shortlist, with versioned feedback and no outbound requests',async t=>{
+  const {db,send,editor} = await setup(t);
+  await send(1,msg('https://demo.example/clip'));
+  const {submit} = await editor();
+  const rank = {verified:true, wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
+    occurred:new Date(Math.floor(Date.now()/1000)*1000).toISOString().replace('.000Z','Z'),
+    need:'video',asset:'video',rights:'https://demo.example/terms'};
+  const draft = {id:1,version:0,state:'draft',event:'demo-release',reason:'Visible improvement',
+    body:'🎬 **Видео**\nНовый режим.',evidence:'https://demo.example/proof',media:'https://demo.example/movie',rank};
+  assert.equal((await submit('batch',[{...draft,rank:{...rank,wow:9}}])).status,400);
+  assert.equal((await submit('batch',[draft])).status,303);
+  assert.equal((await submit('batch',[draft])).status,303);
+  assert.equal((await db.prepare('SELECT count(*) n FROM draft_rank').first()).n,1);
+  // Fixed midday clock for the simulation. The webhook also runs against the actual clock.
+  const {today} = await import('../curio/selection.js');
+  const midday = Date.parse('2026-03-01T09:00:00Z')/1000;
+  const report = () => today(db,midday);
+  const card = await send(2,msg('/draft_1'));
+  assert.match(card.text,/100\/100 · video candidate/);
+  assert.equal(card.reply_markup.inline_keyboard[0][2].url,rank.rights);
+  assert.equal(await send(3,msg('/today',{from:{id:99}})),null);
+  const result = await send(4,msg('/today'));
+  assert.match(result.text,/Curio · Today/);
+  assert.equal(result.chat_id,owner);
+  await db.prepare('UPDATE leads SET reviewed=?').bind(midday).run();
+  await db.prepare('UPDATE draft_rank SET details=?').bind(JSON.stringify({...rank,occurred:'2026-03-01T08:00:00Z'})).run();
+  assert.match(await report(),/\/draft_1 · Видео/);
+  await send(5,tap('vote:1:1:dislike'));
+  assert.doesNotMatch(await report(),/\/draft_1/);
+  await send(6,tap('vote:1:1:like'));
+  assert.match(await report(),/12:00/);
+  await send(7,tap('vote:1:1:repeat'));
+  assert.doesNotMatch(await report(),/\/draft_1/);
+  await send(8,tap('vote:1:1:clear'));
+  await send(9,msg('/pause'));
+  assert.match(await report(),/Paused · Preview only/);
+  assert.doesNotMatch(await report(),/12:00/);
+  await send(10,msg('/resume',{message_id:2}));
+  assert.equal((await submit('batch',[{...draft,version:1,rank:undefined}])).status,303);
+  assert.match((await send(11,msg('/today'))).text,/1 unranked/);
+  assert.doesNotMatch((await send(12,msg('/draft_1'))).text,/video candidate/);
+});

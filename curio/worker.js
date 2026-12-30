@@ -1,3 +1,4 @@
+import { readRank } from './selection.js';
 import { collectSlot, trialHour, windowStart } from './trial.js';
 import { webhook } from './telegram.js';
 import { paused } from './assistant.js';
@@ -41,6 +42,9 @@ function review(row) {
     item.body = field(row.body, 3000);
     item.evidence = link(row.evidence);
     item.media = row.media ? link(row.media) : null;
+    if (row.rank != null && row.rank !== '') {
+      item.rank = readRank(typeof row.rank === 'string' ? JSON.parse(row.rank) : row.rank,item);
+    }
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(item.event) ||
         !/^(?:⚡|🎁|🛠|🖥|🚀|🧠|🎬|🔎|👀)\ufe0f?\s+\*\*[^*\n]+\*\*\s+[\s\S]+$/u.test(item.body) ||
         !/[\p{L}]/u.test(item.body.split('**').slice(2).join('')) || /https?:\/\//i.test(item.body)) throw Error('draft');
@@ -52,7 +56,7 @@ async function submit(db, rows, revision, path, quietSlot = null) {
   if (!Array.isArray(rows) || rows.length > 10) return reply(400, 'Submit a JSON array with up to 10 decisions.');
   let items;
   try { items = rows.map(review); }
-  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link.'); }
+  catch { return reply(400, 'Check the headline (160 characters) and HTTPS links. Each draft needs an emoji, a bold headline, post text and a separate source link. For ranked drafts check verification, 0–5 scores, UTC dates and media rights in the handbook.'); }
   const ids = [...new Set(items.map(r => r.id))];
   if (ids.length !== items.length) return reply(400, 'Use each lead ID only once per batch.');
   // A quiet review gets a separate receipt each trial hour. Replays within it remain idempotent.
@@ -71,6 +75,10 @@ async function submit(db, rows, revision, path, quietSlot = null) {
     state=?, reason=?, event=?, evidence=?, body=?, media=?, handbook=?, reviewed=unixepoch()
     WHERE id=?`).bind(r.version, r.state, r.reason, r.event ?? null, r.evidence ?? null,
       r.body ?? null, r.media ?? null, revision, r.id));
+  for (const r of items) if (r.rank) {
+    statements.push(db.prepare('INSERT INTO draft_rank(lead_id,version,details) VALUES(?,?,?)')
+      .bind(r.id,r.version+1,JSON.stringify(r.rank)));
+  }
   // A new version consumes the previous review request without erasing its feedback.
   for (const r of items) if (r.state !== 'draft' && r.headline) {
     statements.push(db.prepare(`INSERT INTO decisions(lead_id,version,state,reason,headline)

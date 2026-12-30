@@ -40,7 +40,31 @@ Keep editorial notes, reasons and summaries for the owner in English. Preserve s
 
 Start with one symbol and a short bold headline. Lead with what happened and who benefits. Include numbers that help readers decide. Put the direct source or tool link in the separate evidence field.
 
-For local models, give memory requirements and speed on specific hardware. For pricing changes, give the price and limits. A video demo can replace a long explanation. Reuse media only when permitted. Otherwise link to the original.
+Prefer a short headline, one concrete example and a next step. Aim for two or three short paragraphs. Start with what readers can do or see. Keep benchmarks, architecture details and research methods in private notes unless essential. Keep meaningful limits in the post, especially price, eligibility, restricted access or unusually demanding hardware. Give only the numbers that change the decision. For a quota reset, name the affected plan and where to check. For a visual demonstration, describe one memorable moment and look for the actual clip.
+
+## Shortlist
+
+Ask whether a reader would interrupt a friend to share this. Useful background can stay in reserve. Routine version updates, licensing changes, model sizes and benchmark gains alone rarely qualify. A major breakthrough or credible surprise can qualify without immediate access. Never manufacture a quota of posts. Do not rank rumors or unverified claims.
+
+For verified draft candidates include a rank object in the JSON batch. Use independent integer ratings from 0 to 5. Zero means absent, 3 means solid and 5 means exceptional. Do not inflate ratings to reach a threshold.
+
+- wow (30%) measures surprise or a striking result.
+- usefulness (25%) measures what readers can do now.
+- relevance (20%) measures audience fit and active interests.
+- novelty (15%) measures the material change since earlier coverage.
+- presentation (10%) measures clarity and strength of the story in a short post. Score this before considering missing media.
+
+Example for an invented verified announcement
+
+```json
+{"verified":true,"wow":4,"usefulness":5,"relevance":5,"novelty":5,"presentation":5,"need":"text","asset":"none","occurred":"2026-02-02T03:00:00Z","expires":"2026-02-02T16:00:00Z"}
+```
+
+Set occurred to the verified event time in UTC, including seconds. Use expires for an earlier deadline. Omit rank if the time is unknown. A score applies only to this revision. Do not edit older drafts just to add scores.
+
+Choose need from text, video, image or audio based on what a reader needs to judge the story. Quota changes can be text. Motion, image and voice stories need the corresponding example. A movie symbol requires a non-text need. Seek an official sample. Use asset none without media, or link with a separate HTTPS media URL on the draft when only a demo page or uncertain reuse terms are available. For a checked reusable sample use asset video, image or audio, supply the direct sample URL in media, and include the HTTPS terms URL in rank.rights. Confirm permission and attribution requirements yourself. Never infer reuse rights from a public URL. Never submit credentials, tracking links or signed URLs.
+
+The Worker subtracts 38 points for missing required media, 23 for a link alone and 12 for a different format. Text-first news has no penalty. /today previews up to six strong candidates. Publishing remains off.
 
 ## Feedback
 

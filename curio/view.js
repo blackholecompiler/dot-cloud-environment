@@ -1,3 +1,4 @@
+import { describe } from './selection.js';
 import { trialHour } from './trial.js';
 import { context, paused } from './assistant.js';
 import { sources } from './sources.js';
@@ -48,6 +49,7 @@ function card(r, rev) {
     ${!r.body && r.evidence && r.evidence !== r.url ? '<p>Evidence · ' + source(r.evidence) + '</p>' : ''}
     ${r.body ? '<div class="copy">' + esc(r.body) + '</div>' + source(r.evidence) +
       (r.media ? ' · Demo ' + source(r.media) : '') + '<p><code>' + esc(r.event) + '</code></p>' : ''}
+    ${r.details ? '<p>' + esc(describe(JSON.parse(r.details))) + '</p>' : ''}
     <hr><details><summary>Review lead</summary>
     ${form('review',rev)}${hidden('id',r.id)}${hidden('version',r.version)}
     <label>Status<select name="state">${['hold','skip','draft'].map(s =>
@@ -59,6 +61,7 @@ function card(r, rev) {
     <label>Event key<input name="event" placeholder="model-2-free-access" value="${esc(r.event)}"></label>
     <label>Post text without links<textarea name="body" rows="6" placeholder="🎁 **Headline**&#10;What changed and who benefits">${esc(r.body)}</textarea></label>
     <label>Demo link (optional)<input type="url" name="media" value="${esc(r.media)}"></label>
+    <label>Rank JSON (optional for drafts, see handbook)<textarea name="rank" rows="3">${esc(r.details)}</textarea></label>
     <button>Save decision</button></form></details></article>`;
 }
 
@@ -68,7 +71,8 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
   const state = Object.hasOwn(states, q.get('state')) ? q.get('state') : 'new';
   const offset = /^\d{1,6}$/.test(q.get('offset')) ? Number(q.get('offset')) : 0;
   const [leads, totals, checks, drafts] = await db.batch([
-    db.prepare(`SELECT l.*,d.headline FROM leads l
+    db.prepare(`SELECT l.*,d.headline,k.details FROM leads l
+      LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
       LEFT JOIN decisions d ON d.lead_id=l.id AND d.version=l.version
       WHERE l.state=? ORDER BY (l.state='new' AND l.source='Telegram') DESC,l.discovered DESC,l.id DESC LIMIT 10 OFFSET ?`).bind(state,offset),
     db.prepare('SELECT state,count(*) AS n FROM leads GROUP BY state'),
@@ -98,8 +102,9 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
   const top = (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;
   if (brief) {
     const hints = await context(db);
-    const data = leads.results.map(({id,version,source,url,title,published,reason,event,headline,evidence}) =>
-      ({id,version,source,url,title,publishedUTC:time(published),reason,event,headline,evidence}));
+    const data = leads.results.map(({id,version,source,url,title,published,reason,event,headline,evidence,details,media}) =>
+      ({id,version,source,url,title,publishedUTC:time(published),reason,event,headline,evidence,media,
+        rank:details ? JSON.parse(details) : undefined}));
     return page(`<h1>Editorial brief for Dot</h1>${top}
     <details><summary>Handbook · ${rev}</summary><pre>${esc(policy)}</pre></details>
     <h2>Owner interests and ratings</h2>
@@ -111,7 +116,7 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     <h2>Recent events</h2><pre>${esc(drafts.results.map(r => JSON.stringify(r)).join('\n') || 'No drafts')}</pre>
     ${form('batch',rev)}<label>JSON batch · Up to 10 decisions<textarea name="rows" rows="6" required
     placeholder='[{"id":1,"version":0,"state":"hold","reason":"Check the plan"}]'></textarea></label>
-    <small>For holds and skips include reason, a short English headline and evidence if available. For draft, also include event, body and evidence. Media is optional. Submit [] for an empty review.</small><br>
+    <small>For holds and skips include reason, a short English headline and evidence if available. For draft, also include event, body and evidence. Include rank from the handbook for verified shortlist candidates. Unranked drafts stay in /drafts. Submit [] for an empty review.</small><br>
     <button>Save batch</button></form>`);
   }
   return page(`<h1>Editorial inbox</h1>${top}<div class="grid"><section>

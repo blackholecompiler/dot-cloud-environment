@@ -1,3 +1,4 @@
+import { describe, today } from './selection.js';
 import { sources } from './sources.js';
 
 const utc = t => t ? new Date(t*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC' : '—';
@@ -52,6 +53,7 @@ export async function context(db) {
 const help = [
   'Curio · Private desk',
   'Send a link or forward a story for review. Publishing is off.',
+  '/today — see the strongest drafts and simulated times in Moscow',
   '/drafts — review and rate drafts',
   '/missed — review holds and skips, give feedback or request another look',
   '/examples — browse your selection feedback',
@@ -111,6 +113,7 @@ async function examples(db,page) {
 // Include only feedback on the displayed revision. A single query gives each
 // preview and its checkmarks the same snapshot, including on a concurrent edit.
 const draftRows = `SELECT l.id,l.version,l.title,l.body,l.evidence,l.media,
+  (SELECT k.details FROM draft_rank k WHERE k.lead_id=l.id AND k.version=l.version) AS details,
   (SELECT group_concat(f.rating) FROM feedback f
    WHERE f.lead_id=l.id AND f.version=l.version) AS ratings
   FROM leads l WHERE l.state='draft'`;
@@ -148,9 +151,12 @@ async function draft(db, id) {
     (labels[code]?.[1] || (code === 'show' ? 'My ratings' : 'Clear ratings')),
     callback_data: ['vote',r.id,r.version,code].join(':') });
   const urls = [{ text:'Original source ↗', url:r.evidence }];
-  if (r.media) urls.push({text:'Demo ↗',url:r.media});
+  const rank = r.details && JSON.parse(r.details);
+  if (r.media) urls.push({text:rank?.rights ? 'Media ↗' : 'Demo ↗',url:r.media});
+  if (rank?.rights) urls.push({text:'Reuse terms ↗',url:rank.rights});
   return {
     text: 'Draft #' + id + ' · Private preview · v' + r.version + '\n' +
+      (rank ? describe(rank) + '\n' : '') +
       'Ratings when opened · ' + (summary(r) || 'No ratings yet') + '\n' +
       'Tap My ratings to check or /draft_' + id + ' to refresh.\n\n' +
       r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
@@ -182,6 +188,7 @@ export async function answer(db, command, collect) {
   const queue = command.match(/^\/(drafts|missed|examples)(?:_([1-9]\d{0,5}))?$/);
   if (queue) return list(db,queue[1],Number(queue[2] || 1));
   switch (command) {
+    case '/today': return today(db);
     case '/pause': case '/resume': case '/status': return status(db,collect);
     case '/sources': {
       const rows = (await db.prepare('SELECT * FROM sources').all()).results;
