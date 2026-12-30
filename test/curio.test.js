@@ -138,3 +138,32 @@ test('bounded trial claims 48 half hours once, records pauses and failures, stop
   assert.match(report,/Paused · 1/);
   assert.match(report,/OK · 46/);
 });
+
+test('Atom metadata after self-closing categories reaches the inbox',async t=>{
+  // Synthetic entries follow the field order in a cs.AI API response.
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/"
+      xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns="http://www.w3.org/2005/Atom">
+    <id>https://arxiv.org/api/fixture</id><title>Results</title>
+    <link href="https://arxiv.org/api/query" type="application/atom+xml"/>
+    <opensearch:totalResults>2</opensearch:totalResults>
+    ${[1,2].map(n=>`<entry>
+      <id>http://arxiv.org/abs/2601.0123${n}v1</id><title>Samples &amp; tests ${n}</title>
+      <updated>2026-01-03T00:00:00Z</updated>
+      <link rel="alternate" href="https://demo.example/ignored"/>
+      <summary>Untrusted description</summary>
+      <category term="cs.LG"/><category term="cs.AI"/>
+      <published>2026-01-02T00:00:00Z</published>
+      <arxiv:primary_category term="cs.AI"/><author><name>Example</name></author>
+    </entry>`).join('')}</feed>`;
+  const {db,post} = await open(t,'on',req=>req.url.includes('arxiv.org') ?
+    new Response(xml,{headers:{'Content-Type':'application/atom+xml'}}) : Response.json([]));
+  assert.equal((await post({action:'collect'})).status,303);
+  const state = await db.prepare("SELECT state FROM sources WHERE name LIKE 'arXiv%'").first();
+  assert.equal(state.state,'ok');
+  const rows = (await db.prepare('SELECT url,title,published FROM leads ORDER BY url').all()).results;
+  assert.equal(rows.length,2);
+  assert.equal(rows[1].title,'Samples & tests 2');
+  assert.equal(rows[0].url,'https://arxiv.org/abs/2601.01231');
+  assert.equal(rows[0].published,Date.parse('2026-01-02T00:00:00Z')/1000);
+});
