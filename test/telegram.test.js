@@ -401,3 +401,14 @@ test('native private media, formatting, owner-only commands, stale versions and 
   assert.doesNotMatch(fallback.text,/\/media_/);
   assert.equal(fallback.reply_markup.inline_keyboard[0][1].url,'https://demo.example/watch');
 });
+
+test('provider wait is visible privately without exposing validators or marking an attempt',async t=>{
+  const {db,send} = await setup(t);
+  await db.prepare("INSERT INTO source_delays VALUES('github',unixepoch()+3600,1)").run();
+  assert.equal(await send(1,msg('/sources',{from:{id:99}})),null);
+  const response = await send(2,msg('/sources'));
+  assert.equal(response.text.match(/Provider wait until/g).length,3);
+  assert.equal(response.text.match(/Never checked/g).length,4);
+  assert.doesNotMatch(response.text.split('arXiv')[1],/Provider wait/);
+  assert.equal((await db.prepare("SELECT count(*) n FROM sources").first()).n,0);
+});

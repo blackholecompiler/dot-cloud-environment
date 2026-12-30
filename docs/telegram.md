@@ -10,7 +10,7 @@ The private chat is the owner's everyday interface. Controls, feedback labels an
 4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Clear ratings** to clear that version. A fresh edit gets a fresh set of buttons. /drafts shows current ratings. A preview marks the selections saved when it opened with ✓. Tap **My ratings** for the latest saved choices in a dialog without casting a vote. Tap the numbered draft command to refresh the checkmarks. The original message stays unchanged because the webhook replies once per tap and the Worker has no bot token. **Rewrite** requests polish and never changes the draft status. Ratings are context for future selection. No model is trained.
 5. Check `/missed` for holds and skips, `/profile` for current preferences, `/stats` for ratings across versions, `/status` for the queue and `/sources` for coverage. Send `/pause` to block new collection and review submissions. Reading, feedback and incoming leads remain available. Already running work can finish. `/resume` reopens the desk. Neither command can enable Telegram publishing.
 
-Use /trial during the limited trial to check automatic source checks, incomplete slots and saved editorial batches.
+Use /trial during the limited trial to check automatic source checks, incomplete slots and saved editorial batches. Each source row counts successful requests, failed requests, provider waits and the number of new leads. Normal intervals between checks count in none of these. A partial slot can contain successful imports. Use /sources for the last actual attempt and any provider wait in UTC. A wait time is the earliest permitted retry, not a scheduled wake-up.
 
 ## Missed stories
 
@@ -21,13 +21,13 @@ Open /missed for one held or skipped item at a time. Use the numbered links to n
 - **Reconsider** adds the item to the paired editor’s next pass. It leaves the decision intact and starts no work. **Clear feedback and request** removes the vote, explanation and request for this version. Reopen /missed to refresh the card.
 - /profile includes two recent selection examples. /examples shows the history four at a time. The brief shows eight recent examples and up to ten outstanding requests. A new review retires the request. Earlier feedback remains as history in D1. No response is neutral. Decisions and feedback are private. Never paste examples into a public issue or search.
 
-For an existing installation, apply the missing migrations in order through [0005_selection.sql](../curio/migrations/0005_selection.sql) before deploying this version. No backfill is required.
+For an existing installation, apply the missing migrations in order through [0006_collectors.sql](../curio/migrations/0006_collectors.sql) before deploying this version. No backfill is required.
 
 ## Deployment boundary
 
 The route is off in the repository configuration. No bot token, private identifier, webhook credential, deployment or schedule is included. Only enable after approving a separate Curio deployment. Use a dedicated test bot without channel privileges. Rotate any credentials previously disclosed in chat. Check its current webhook before replacing anything. A bot can have an existing consumer that relies on polling.
 
-- Follow the [isolated setup](curio.md) and apply all five Curio migrations in order. Never bind the session trial database. Keep one owner per database.
+- Follow the [isolated setup](curio.md) and apply all six Curio migrations in order. Never bind the session trial database. Keep one owner per database.
 - Store two private bindings on the new Worker. `TG_OWNER_ID` is the positive decimal Telegram user ID of the owner, which must also match the private chat. `TG_WEBHOOK_SECRET` is an independent random value, 32–256 characters from the Bot API's allowed alphabet. Keep both out of Git, logs and chat. Anyone with the webhook secret could impersonate Telegram. Disable the route and rotate it if exposed.
 - Use the bot token only in a trusted setup environment to [register the webhook](https://core.telegram.org/bots/api#setwebhook) at the Worker HTTPS path `/telegram`. Supply the matching secret_token, allowed_updates of message and callback_query, and max_connections of 1 for the pilot. Do not discard pending updates. Disable access by removing the private bindings and unregistering the webhook. Check for an existing integration first.
 - This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives a single private message, media reply or callback acknowledgement. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.
