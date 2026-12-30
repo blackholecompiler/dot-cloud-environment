@@ -200,6 +200,11 @@ export async function webhook(request, env) {
   const reply = plan.notice ? plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env) :
     await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on');
-  return json({method:'sendMessage',chat_id:owner,protect_content:false,link_preview_options:{is_disabled:true},
-    ...(typeof reply==='string' ? {text:reply} : reply)});
+  if (reply.method) {
+    // The formatter chooses one media method. Never accept a destination
+    // from a draft, link, incoming command or callback.
+    return json({...reply,chat_id:owner,protect_content:true});
+  }
+  return json({method:'sendMessage',protect_content:false,link_preview_options:{is_disabled:true},
+    ...(typeof reply==='string' ? {text:reply} : reply),chat_id:owner});
 }

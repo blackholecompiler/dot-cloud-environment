@@ -1,3 +1,5 @@
+import { mediaCommand, mediaReply, storyText } from './media.js';
+import { describe, today } from './selection.js';
 import { sources } from './sources.js';
 
 const utc = t => t ? new Date(t*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC' : '—';
@@ -52,6 +54,7 @@ export async function context(db) {
 const help = [
   'Curio · Private desk',
   'Send a link or forward a story for review. Publishing is off.',
+  '/today — see the strongest drafts and simulated times in Moscow',
   '/drafts — review and rate drafts',
   '/missed — review holds and skips, give feedback or request another look',
   '/examples — browse your selection feedback',
@@ -111,6 +114,7 @@ async function examples(db,page) {
 // Include only feedback on the displayed revision. A single query gives each
 // preview and its checkmarks the same snapshot, including on a concurrent edit.
 const draftRows = `SELECT l.id,l.version,l.title,l.body,l.evidence,l.media,
+  (SELECT k.details FROM draft_rank k WHERE k.lead_id=l.id AND k.version=l.version) AS details,
   (SELECT group_concat(f.rating) FROM feedback f
    WHERE f.lead_id=l.id AND f.version=l.version) AS ratings
   FROM leads l WHERE l.state='draft'`;
@@ -140,24 +144,31 @@ async function list(db, kind, page) {
   return lines.join('\n\n');
 }
 
-async function draft(db, id) {
+async function draft(db, id, previewVersion = null) {
   const r = await db.prepare(draftRows + ' AND l.id=?').bind(id).first();
   if (!r) return 'Draft unavailable. Refresh /drafts.';
+  if (previewVersion !== null && r.version !== previewVersion)
+    return 'Draft changed. Open /draft_' + id + ' for the latest preview.';
   const checked = selected(r);
   const button = code => ({ text: (checked.includes(code) ? '✓ ' : '') +
     (labels[code]?.[1] || (code === 'show' ? 'My ratings' : 'Clear ratings')),
     callback_data: ['vote',r.id,r.version,code].join(':') });
   const urls = [{ text:'Original source ↗', url:r.evidence }];
-  if (r.media) urls.push({text:'Demo ↗',url:r.media});
-  return {
-    text: 'Draft #' + id + ' · Private preview · v' + r.version + '\n' +
-      'Ratings when opened · ' + (summary(r) || 'No ratings yet') + '\n' +
-      'Tap My ratings to check or /draft_' + id + ' to refresh.\n\n' +
-      r.body.replace(/\*\*([^*\n]+)\*\*/, '$1'),
-    reply_markup: {inline_keyboard:[
-      urls, ['love','like','dislike'].map(button), ['rewrite','repeat'].map(button), [button('show'),button('clear')]
-    ]}
-  };
+  const rank = r.details && JSON.parse(r.details);
+  if (r.media) urls.push({text:rank?.rights ? 'Media ↗' : 'Demo ↗',url:r.media});
+  if (rank?.rights) urls.push({text:'Reuse terms ↗',url:rank.rights});
+  const keyboard = {inline_keyboard:[
+    urls, ['love','like','dislike'].map(button), ['rewrite','repeat'].map(button), [button('show'),button('clear')]
+  ]};
+  const command = mediaCommand(r,rank);
+  if (previewVersion !== null && command) return mediaReply(r,rank,keyboard);
+  const prefix = 'Draft #' + id + ' · Private preview · v' + r.version + '\n' +
+    (rank ? describe(rank) + '\n' : '') +
+    (command ? 'Preview in Telegram · ' + command + '\n' :
+      previewVersion !== null ? 'No inline sample available.\n' : '') +
+    'Ratings when opened · ' + (summary(r) || 'No ratings yet') + '\n' +
+    'Tap My ratings to check or /draft_' + id + ' to refresh.\n\n';
+  return {...storyText(r.body,prefix),reply_markup:keyboard};
 }
 
 async function status(db, collect) {
@@ -177,18 +188,26 @@ async function status(db, collect) {
 }
 
 export async function answer(db, command, collect) {
+  const media = command.match(/^\/media_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
+  if (media) return draft(db,Number(media[1]),Number(media[2]));
   const item = command.match(/^\/draft_([1-9]\d{0,14})$/);
   if (item) return draft(db,Number(item[1]));
   const queue = command.match(/^\/(drafts|missed|examples)(?:_([1-9]\d{0,5}))?$/);
   if (queue) return list(db,queue[1],Number(queue[2] || 1));
   switch (command) {
+    case '/today': return today(db);
     case '/pause': case '/resume': case '/status': return status(db,collect);
     case '/sources': {
-      const rows = (await db.prepare('SELECT * FROM sources').all()).results;
+      const [checks,delays] = await db.batch([
+        db.prepare('SELECT * FROM sources'),
+        db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()')
+      ]);
       return sources.map(feed => {
-        const s = rows.find(r=>r.name===feed.name);
+        const s = checks.results.find(r=>r.name===feed.name);
+        const delay = delays.results.find(r=>r.provider===feed.provider);
         return feed.name + '\n' + (s ? s.state + ' · +' + s.added + ' · ' + utc(s.attempted) +
-          '\nLast success · ' + utc(s.succeeded) : 'Never checked');
+          '\nLast success · ' + utc(s.succeeded) : 'Never checked') +
+          (delay ? '\nProvider wait until ' + utc(delay.retry_at) : '');
       }).join('\n\n');
     }
     case '/stats': {

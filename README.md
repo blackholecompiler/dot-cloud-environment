@@ -6,6 +6,14 @@ An English-language editor for a Russian-language Telegram channel serving peopl
 
 Use the [private chat guide](docs/telegram.md) for forwarding, draft review, optional feedback on drafts and missed stories, reconsideration requests and pause controls. See [Dot’s review instructions](dot/curio.md) for a sample batch.
 
+## Daily selection preview
+
+This branch adds an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. Eligible drafts offer a [private photo, video or audio preview](docs/telegram.md#private-media-previews) on request. The shortlist simulates Moscow posting times. Apply editorial migrations 0005 and 0006 before rollout. The preview has no delivery path to a channel and does not change the active trial.
+
+## Next trial
+
+Use the [draft-only trial checklist](docs/selection-trial.md) to verify collection, ranking, media previews and access. A release and a new trial window require separate setup. This branch starts neither.
+
 ## First experiment
 
 Can a scheduled Dot task reopen a protected page, read yesterday’s test record and save a new one without help? Follow the [setup guide](docs/prototype.md), then run the [browser session experiment](docs/session-test.md) before connecting any Telegram credentials. The [test instructions for Dot](dot/session-test.md) use synthetic data.

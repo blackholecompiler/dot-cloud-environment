@@ -10,7 +10,7 @@ The private chat is the owner's everyday interface. Controls, feedback labels an
 4. Send `/drafts` and tap a numbered command to see a draft. The evidence and optional demo are links. Rate the subject, flag the writing or mark a duplicate. Leaving it alone has no effect. Tap **Clear ratings** to clear that version. A fresh edit gets a fresh set of buttons. /drafts shows current ratings. A preview marks the selections saved when it opened with ✓. Tap **My ratings** for the latest saved choices in a dialog without casting a vote. Tap the numbered draft command to refresh the checkmarks. The original message stays unchanged because the webhook replies once per tap and the Worker has no bot token. **Rewrite** requests polish and never changes the draft status. Ratings are context for future selection. No model is trained.
 5. Check `/missed` for holds and skips, `/profile` for current preferences, `/stats` for ratings across versions, `/status` for the queue and `/sources` for coverage. Send `/pause` to block new collection and review submissions. Reading, feedback and incoming leads remain available. Already running work can finish. `/resume` reopens the desk. Neither command can enable Telegram publishing.
 
-Use /trial during the limited trial to check automatic source checks, incomplete slots and saved editorial batches.
+Use /trial during the limited trial to check automatic source checks, incomplete slots and saved editorial batches. Each source row counts successful requests, failed requests, provider waits and the number of new leads. Normal intervals between checks count in none of these. A partial slot can contain successful imports. Use /sources for the last actual attempt and any provider wait in UTC. A wait time is the earliest permitted retry, not a scheduled wake-up.
 
 ## Missed stories
 
@@ -21,16 +21,16 @@ Open /missed for one held or skipped item at a time. Use the numbered links to n
 - **Reconsider** adds the item to the paired editor’s next pass. It leaves the decision intact and starts no work. **Clear feedback and request** removes the vote, explanation and request for this version. Reopen /missed to refresh the card.
 - /profile includes two recent selection examples. /examples shows the history four at a time. The brief shows eight recent examples and up to ten outstanding requests. A new review retires the request. Earlier feedback remains as history in D1. No response is neutral. Decisions and feedback are private. Never paste examples into a public issue or search.
 
-For an existing two-migration installation, apply only [0003_decisions.sql](../curio/migrations/0003_decisions.sql) before deploying the new code. The additional table needs no backfill.
+For an existing installation, apply the missing migrations in order through [0006_collectors.sql](../curio/migrations/0006_collectors.sql) before deploying this version. No backfill is required.
 
 ## Deployment boundary
 
 The route is off in the repository configuration. No bot token, private identifier, webhook credential, deployment or schedule is included. Only enable after approving a separate Curio deployment. Use a dedicated test bot without channel privileges. Rotate any credentials previously disclosed in chat. Check its current webhook before replacing anything. A bot can have an existing consumer that relies on polling.
 
-- Follow the [isolated setup](curio.md) and apply all four Curio migrations in order. Never bind the session trial database. Keep one owner per database.
+- Follow the [isolated setup](curio.md) and apply all six Curio migrations in order. Never bind the session trial database. Keep one owner per database.
 - Store two private bindings on the new Worker. `TG_OWNER_ID` is the positive decimal Telegram user ID of the owner, which must also match the private chat. `TG_WEBHOOK_SECRET` is an independent random value, 32–256 characters from the Bot API's allowed alphabet. Keep both out of Git, logs and chat. Anyone with the webhook secret could impersonate Telegram. Disable the route and rotate it if exposed.
 - Use the bot token only in a trusted setup environment to [register the webhook](https://core.telegram.org/bots/api#setwebhook) at the Worker HTTPS path `/telegram`. Supply the matching secret_token, allowed_updates of message and callback_query, and max_connections of 1 for the pilot. Do not discard pending updates. Disable access by removing the private bindings and unregistering the webhook. Check for an existing integration first.
-- This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives one private sendMessage or answerCallbackQuery. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.
+- This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives a single private message, media reply or callback acknowledgement. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.
 - D1 records a handled update number with its mutation. Retries within the three-day retention window return an empty acknowledgement. Cleanup runs on subsequent owner updates. Leads contain a normalized link and up to 480 characters of descriptive text. No raw update bodies, private sender IDs, media downloads or bot tokens are stored. Text-only forwards use a hash of the excerpt for deduplication. Repeated links stay in the original queue state.
 - The paired browser can see saved leads, the active watchlist and the most recent 12 ratings on current drafts. Keep all of this private. The authenticated webhook and the browser cookie have separate permissions. Disable the pairing when the review is over.
 
@@ -47,3 +47,23 @@ Use a disposable bot reserved for this experiment, with no channel permissions, 
 ## Verification
 
 The CI suite uses fabricated updates, intercepted outbound traffic and disposable D1. Before relying on the live bot, verify an owner command, a denied second account, a forwarded example, a test draft, changed and cleared ratings, pause and recovery. No part of this test requires channel access.
+
+
+## Private media previews
+
+Open /today or a draft. When a sample qualifies, tap the /media_ID_VERSION command for a photo, video or audio reply in the same private chat. A changed draft directs you back to its current text. Use /draft_ID for the full text, source, sample link, reuse terms and feedback even if the file fails to load. Only the private owner can request the preview. Forwarded commands cannot trigger one. The protected media reply includes a credit and the same versioned buttons. If the post exceeds the caption budget, it shows the headline or a short reference to the full draft.
+
+Dot supplies the direct URL and checked metadata under the [handbook rules](../editorial/handbook.md#shortlist). The Worker checks structure and conservative limits for [Telegram URL delivery](https://core.telegram.org/bots/api#sending-files). Telegram retrieves the URL, so never use confidential media or links requiring credentials. Direct file availability, MIME type, actual size, image dimensions, permission and credit are editorial checks. These can change after review. Curio cannot observe delivery failures through webhook replies. Use the existing text preview and original link if Telegram cannot load the file.
+
+These are requested previews only. No extra bot token, scheduled pushes, media cache or public channel is involved. Before rollout, check one permitted sample of each type in an isolated owner chat with a disposable bot. CI uses synthetic references and validates only the reply payloads.
+
+## Daily shortlist
+
+Send /today in the owner chat. Open a /draft_ID link to see the text, source, score, media reference and available reuse terms. Older or unscored versions stay accessible in /drafts. Skip and Duplicate remove the current version from consideration. Rewrite and missing feedback are neutral. Clear ratings to undo a vote.
+
+This is a best-of preview recomputed on request for drafts reviewed since midnight in Moscow (UTC+3). Times are hypothetical, can be in the past or future and may change as better stories arrive. No messages are queued or sent in the background. Pausing hides simulated times. This preview keeps no historical record of sends or pauses.
+
+- Choose at most six stories scoring at least 80. Ties favor the latest review, then higher ID. Never fill unused places with weaker stories.
+- Exclude future events and stories that have expired or are 24 hours old. Respect earlier deadlines at the simulated time. A story may leave the list as it ages.
+- Replay from 09:00 MSK, at least 45 minutes apart. At each opportunity prefer the highest-scoring available candidate. From 22:00 only scores of 90 or higher fit. Midnight ends the day. No night exceptions.
+- Reserve includes scored candidates below threshold or without a suitable slot. Unranked includes drafts with no ranking for the current version. Excluded counts expired, future or blocked ranked drafts. Open /missed for holds and skips.

@@ -8,7 +8,7 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
   const mf = new Miniflare(convertV4MiniflareOptions({
     cf: false, host: '127.0.0.1', https: true,
     compatibilityDate: '2026-01-15', modules: [
-      ...['worker','view','sources','telegram','assistant','trial'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
+      ...['worker','view','sources','telegram','assistant','trial','selection','media'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
       { type:'Text', path:'editorial/handbook.md' }
     ],
     bindings: { COLLECT: collect, ...bindings }, d1Databases: ['DB'], outboundService
@@ -17,7 +17,9 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
   const sql = await read('curio/migrations/0001_desk.sql') + '\n' +
     await read('curio/migrations/0002_private.sql') + '\n' +
     await read('curio/migrations/0003_decisions.sql') + '\n' +
-    await read('curio/migrations/0004_trial.sql');
+    await read('curio/migrations/0004_trial.sql') + '\n' +
+    await read('curio/migrations/0005_selection.sql') + '\n' +
+    await read('curio/migrations/0006_collectors.sql');
   await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();

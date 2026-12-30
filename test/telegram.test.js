@@ -298,3 +298,117 @@ test('trial status is private, empty reviews count once per hour, manual polling
   assert.match((await send(2,msg('/trial'))).text,/Saved batches · 1   Quiet · 1/);
   assert.match((await send(3,msg('/status'))).text,/Collection setting · on/);
 });
+
+test('ranked drafts reach only the private shortlist, with versioned feedback and no outbound requests',async t=>{
+  const {db,send,editor} = await setup(t);
+  await send(1,msg('https://demo.example/clip'));
+  const {submit} = await editor();
+  const rank = {verified:true, wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
+    occurred:new Date(Math.floor(Date.now()/1000)*1000).toISOString().replace('.000Z','Z'),
+    need:'video',asset:'video',rights:'https://demo.example/terms',
+    preview:{mime:'video/mp4',bytes:30000,credit:'Example Lab'}};
+  const draft = {id:1,version:0,state:'draft',event:'demo-release',reason:'Visible improvement',
+    body:'🎬 **Видео**\nНовый режим.',evidence:'https://demo.example/proof',media:'https://demo.example/movie',rank};
+  assert.equal((await submit('batch',[{...draft,rank:{...rank,wow:9}}])).status,400);
+  assert.equal((await submit('batch',[draft])).status,303);
+  assert.equal((await submit('batch',[draft])).status,303);
+  assert.equal((await db.prepare('SELECT count(*) n FROM draft_rank').first()).n,1);
+  // Fixed midday clock for the simulation. The webhook also runs against the actual clock.
+  const {today} = await import('../curio/selection.js');
+  const midday = Date.parse('2026-03-01T09:00:00Z')/1000;
+  const report = () => today(db,midday);
+  const card = await send(2,msg('/draft_1'));
+  assert.match(card.text,/100\/100 · video preview/);
+  assert.equal(card.reply_markup.inline_keyboard[0][2].url,rank.rights);
+  assert.equal(await send(3,msg('/today',{from:{id:99}})),null);
+  const result = await send(4,msg('/today'));
+  assert.match(result.text,/Curio · Today/);
+  assert.equal(result.chat_id,owner);
+  await db.prepare('UPDATE leads SET reviewed=?').bind(midday).run();
+  await db.prepare('UPDATE draft_rank SET details=?').bind(JSON.stringify({...rank,occurred:'2026-03-01T08:00:00Z'})).run();
+  assert.match(await report(),/\/draft_1 · Видео/);
+  assert.match(await report(),/Preview \/media_1_1/);
+  await send(5,tap('vote:1:1:dislike'));
+  assert.doesNotMatch(await report(),/\/draft_1/);
+  await send(6,tap('vote:1:1:like'));
+  assert.match(await report(),/12:00/);
+  await send(7,tap('vote:1:1:repeat'));
+  assert.doesNotMatch(await report(),/\/draft_1/);
+  await send(8,tap('vote:1:1:clear'));
+  await send(9,msg('/pause'));
+  assert.match(await report(),/Paused · Preview only/);
+  assert.doesNotMatch(await report(),/12:00/);
+  await send(10,msg('/resume',{message_id:2}));
+  assert.equal((await submit('batch',[{...draft,version:1,rank:undefined}])).status,303);
+  assert.match((await send(11,msg('/today'))).text,/1 unranked/);
+  assert.doesNotMatch((await send(12,msg('/draft_1'))).text,/video preview/);
+});
+
+test('native private media, formatting, owner-only commands, stale versions and link fallback',async t=>{
+  const {send,editor} = await setup(t);
+  const {submit} = await editor();
+  await send(1,msg('https://demo.example/launch'));
+  const base = {id:1,state:'draft',event:'demo-launch',reason:'New capability',
+    body:'🎬 **Новый 🎥 режим**\nТест <b> & _ *',evidence:'https://demo.example/launch'};
+  const common = {verified:true, wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
+    occurred:'2026-03-01T08:00:00Z',rights:'https://demo.example/terms'};
+  const cases = [
+    ['video','video/mp4','sendVideo','video'],
+    ['image','image/jpeg','sendPhoto','photo'],
+    ['audio','audio/mpeg','sendAudio','audio']
+  ];
+  let id = 1;
+  for (const [version,[asset,mime,method,field]] of cases.entries()) {
+    const rank = {...common,need:asset,asset,preview:{bytes:4500,mime,credit:'Example Lab',
+      chat_id:999,method:'sendDocument'}};
+    const media = 'https://demo.example/' + asset;
+    const draft = {...base,version,media,rank};
+    if (version === 1) draft.body += 'Слово '.repeat(300);
+    assert.equal((await submit('batch',[draft])).status,303);
+    const command = '/media_1_' + (version+1);
+    const card = await send(++id,msg('/draft_1'));
+    assert.equal(card.method,'sendMessage');
+    assert.ok(card.text.includes(command));
+    const extract = (text,e) => text.slice(e.offset,e.offset+e.length);
+    assert.equal(extract(card.text,card.entities.find(e=>e.type==='bold')),'Новый 🎥 режим');
+    assert.equal(await send(++id,msg(command,{from:{id:99}})),null);
+    assert.equal(await send(++id,msg(command,{chat:{type:'group',id:owner}})),null);
+    assert.equal((await send(++id,msg(command,{forward_origin:{type:'user'}}))).method,'sendMessage');
+    const sample = await send(++id,msg(command));
+    assert.equal(sample.method,method);
+    assert.equal(sample[field],media);
+    assert.equal(sample.chat_id,owner);
+    assert.equal(sample.protect_content,true);
+    assert.equal(sample.parse_mode,undefined);
+    assert.equal(sample.link_preview_options,undefined);
+    assert.equal(sample.text,undefined);
+    assert.ok(sample.caption.length<=1024);
+    assert.equal(extract(sample.caption,sample.caption_entities.find(e=>e.type==='bold')),'Новый 🎥 режим');
+    assert.match(sample.caption,/Credit · Example Lab/);
+    if (version===1) assert.doesNotMatch(sample.caption,/Слово/);
+    else assert.ok(sample.caption.includes('Тест <b> & _ *'));
+    assert.deepEqual(sample.reply_markup,card.reply_markup);
+    assert.equal(await send(id,msg(command)),null);
+    if (version) assert.match((await send(++id,msg('/media_1_1'))).text,/Draft changed/);
+    const vote = sample.reply_markup.inline_keyboard[1][0].callback_data;
+    assert.match((await send(++id,tap(vote))).text,/Love it/);
+  }
+  const link = {...common,rights:null,need:'video',asset:'link'};
+  assert.equal((await submit('batch',[{...base,version:3,media:'https://demo.example/watch',rank:link}])).status,303);
+  const fallback = await send(++id,msg('/media_1_4'));
+  assert.equal(fallback.method,'sendMessage');
+  assert.match(fallback.text,/No inline sample/);
+  assert.doesNotMatch(fallback.text,/\/media_/);
+  assert.equal(fallback.reply_markup.inline_keyboard[0][1].url,'https://demo.example/watch');
+});
+
+test('provider wait is visible privately without exposing validators or marking an attempt',async t=>{
+  const {db,send} = await setup(t);
+  await db.prepare("INSERT INTO source_delays VALUES('github',unixepoch()+3600,1)").run();
+  assert.equal(await send(1,msg('/sources',{from:{id:99}})),null);
+  const response = await send(2,msg('/sources'));
+  assert.equal(response.text.match(/Provider wait until/g).length,3);
+  assert.equal(response.text.match(/Never checked/g).length,4);
+  assert.doesNotMatch(response.text.split('arXiv')[1],/Provider wait/);
+  assert.equal((await db.prepare("SELECT count(*) n FROM sources").first()).n,0);
+});
