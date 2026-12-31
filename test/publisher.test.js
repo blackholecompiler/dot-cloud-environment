@@ -24,9 +24,9 @@ const manual = {...env,PUBLISH_MODE:'manual',TG_OWNER_ID:'100',TG_WEBHOOK_SECRET
 const rank = {verified:true,wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
   need:'text',asset:'none',occurred:'2026-03-01T06:00:00Z'};
 const body = '⚡ **Новые лимиты 🎉**\nПроверьте баланс <b> & _';
-async function desk(t,bindings=manual) {
+async function desk(t,bindings=manual,outbound=null) {
   const calls=[];
-  const app=await fixture('off',req=>{calls.push(req.url);return new Response(null,{status:500});},bindings);
+  const app=await fixture('off',outbound || (req=>{calls.push(req.url);return new Response(null,{status:500});}),bindings,noon);
   t.after(async()=>{ await app.close(); assert.deepEqual(calls,[]); });
   const DB=app.db;
   const seed=async(id=1,details=rank,media=null,copy=body,reviewed=noon-120)=>{
@@ -57,6 +57,7 @@ function api({onCheck,reply,permissions=admin}={}) {
     const method=url.split('/').pop();
     const ok=result=>Response.json({ok:true,result});
     if (method==='getMe') return ok(bot);
+    if (method==='getWebhookInfo') return ok({url:''});
     if (method==='getChat') return ok(chat);
     if (method==='getChatMember') { await onCheck?.(); return ok(permissions); }
     sent.push({method,body:JSON.parse(init.body),redirect:init.redirect,url});
@@ -242,4 +243,28 @@ test('image, video and audio keep attribution and exact captions, never a partia
     if(id===1) await seed(4,details,url,body+'a'.repeat(1000));
   }
   assert.match(await preview(cfg,4,1,noon),/1024/);
+});
+
+test('private webhook through real Worker and D1 approves exactly one intercepted channel post',async t=>{
+  const {sent,transport}=api();
+  const intercepted=async req=>transport(req.url,{body:await req.text(),redirect:req.redirect});
+  const {seed,send,msg,tap}=await desk(t,manual,intercepted);
+  await seed();
+  const today=await send(1,msg('/today'));
+  assert.match(today.text,/\/post_1_1/);
+  const card=await send(2,msg('/post_1_1'));
+  assert.equal(card.chat_id,100);
+  assert.equal(card.protect_content,true);
+  const action=card.reply_markup.inline_keyboard.at(-1)[0].callback_data;
+  assert.equal(sent.length,0);
+  assert.equal(await send(3,tap(action,{id:808,is_bot:false})),null);
+  const receipt=await send(4,tap(action));
+  assert.equal(receipt.method,'answerCallbackQuery');
+  assert.match(receipt.text,/Published/);
+  assert.equal(await send(4,tap(action)),null);
+  assert.match((await send(5,tap(action))).text,/reserved/);
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].body.chat_id,env.PUBLISHER_CHANNEL_ID);
+  assert.equal(sent[0].body.text,card.text);
+  assert.match((await send(6,msg('/outbox'))).text,/sent · message 70/);
 });

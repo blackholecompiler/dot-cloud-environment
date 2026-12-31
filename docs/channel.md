@@ -15,12 +15,13 @@ The deployed desk is private. The standalone check in this branch can inspect a 
 | PUBLISHER_CHANNEL_ID | Independently confirmed negative decimal channel ID |
 | PUBLISHER_CHANNEL_TITLE | Exact expected title as a second check |
 
-Run `node scripts/check-channel.js` with Node 24.2+ in that environment. No packages are needed. The script calls only [getMe](https://core.telegram.org/bots/api#getme), [getChat](https://core.telegram.org/bots/api#getchat) and [getChatMember](https://core.telegram.org/bots/api#getchatmember). No setup job is installed by this change.
+Run `node scripts/check-channel.js` with Node 24.2+ in that environment. No packages are needed. The script calls only [getMe](https://core.telegram.org/bots/api#getme), [getWebhookInfo](https://core.telegram.org/bots/api#getwebhookinfo), [getChat](https://core.telegram.org/bots/api#getchat) and [getChatMember](https://core.telegram.org/bots/api#getchatmember). No setup job is installed by this change.
 
 | Result | Meaning |
 | --- | --- |
 | invalid-configuration | Check the four bindings before retrying. No request was made. |
 | bot-mismatch / channel-mismatch | Stop and independently recheck the selected identities. |
+| webhook-attached | Inspect the old webhook before repurposing the bot. This check never replaces or removes a webhook. |
 | check-permissions | Check the admin role and switches. Missing required fields or an unexpected enabled right also block the check. |
 | verification-unavailable | No reliable answer. Check token, membership and connectivity privately. |
 | permissions-match | The permissions matched at check time. Nothing was posted or enabled. |

@@ -41,6 +41,8 @@ export async function inspectChannel(env, transport = fetch) {
   // Never include errors, request paths, identifiers or API responses in output.
   try {
     if (!matches(await read('getMe', {}))) return 'bot-mismatch';
+    // The publisher must never simultaneously serve an incoming bot integration.
+    if ((await read('getWebhookInfo', {})).url !== '') return 'webhook-attached';
     const chat = await read('getChat', { chat_id: channel });
     if (chat.type !== 'channel' || chat.id !== Number(channel) || chat.title !== title)
       return 'channel-mismatch';
