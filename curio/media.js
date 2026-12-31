@@ -1,4 +1,4 @@
-// Only explicit owner commands can request Telegram to retrieve a sample.
+// The owner preview and publisher share the same validated media and credit.
 // The editor checks the file and terms. The Worker never opens the URL.
 const types = {
   image: { method:'sendPhoto', field:'photo', max:5000000, mime:['image/jpeg','image/png'] },
@@ -48,11 +48,27 @@ export function storyText(body,prefix='',suffix='') {
   return {text,entities};
 }
 
+// Older drafts sometimes include a full attribution as the last line.
+// Keep it verbatim, including change notices. Never drop the structured
+// credit on partial name matches, different licenses or incidental mentions.
+function creditSuffix(body, credit, label) {
+  const last = body.trimEnd().split('\n').pop().trim();
+  const match = /^(?:видео|фото|изображение|материал|аудио|credit|video|image|photo|audio)\s*[:·—]\s*(.+)$/iu.exec(last);
+  const normalize = s => s.normalize('NFC').replace(/[(),.\s]+/gu,' ').trim();
+  if (match) {
+    const actual = normalize(match[1]);
+    const required = normalize(credit);
+    if (required && (actual === required || actual === required+' без изменений' ||
+        actual === required+' unchanged')) return '';
+  }
+  return '\n\n'+label+' · '+credit;
+}
+
 export function mediaReply(row,rank,keyboard) {
   const format = types[rank.asset];
   const prefix = 'Private preview · /draft_' + row.id + ' · v' + row.version + '\n\n';
   const suffix = '\n\nCredit · ' + rank.preview.credit;
-  let content = storyText(row.body,prefix,suffix);
+  let content = storyText(row.body,prefix,creditSuffix(row.body,rank.preview.credit,'Credit'));
   if (content.text.length > 1024) {
     // Omit the entire explanation instead of truncating claims or caveats.
     const headline = row.body.slice(0,row.body.indexOf('**',row.body.indexOf('**')+2)+2);
@@ -67,16 +83,16 @@ export function mediaReply(row,rank,keyboard) {
 // Public copy has no private header, commands, ratings or feedback controls.
 // Keep the full explanation and credit together or decline the preview.
 export function channelPost(row,rank) {
-  const buttons = [{text:'Источник ↗',url:row.evidence}];
-  const content = storyText(row.body,'',rank.preview ? '\n\nМатериал · ' + rank.preview.credit : '');
+  const buttons = [{text:'Источник',url:row.evidence}];
+  const content = storyText(row.body,'',rank.preview ? creditSuffix(row.body,rank.preview.credit,'Материал') : '');
   const reply_markup = {inline_keyboard:[buttons]};
   if (!rank.preview) {
-    if (row.media) buttons.push({text:'Демо ↗',url:row.media});
+    if (row.media) buttons.push({text:'Демо',url:row.media});
     return {method:'sendMessage',...content,link_preview_options:{is_disabled:true},reply_markup};
   }
   previewInfo(rank,row.media,rank.preview);
   if (content.text.length > 1024) return null;
-  buttons.push({text:'Условия использования ↗',url:rank.rights});
+  buttons.push({text:'Лицензия',url:rank.rights});
   const format = types[rank.asset];
   return {method:format.method,[format.field]:row.media,caption:content.text,
     caption_entities:content.entities,reply_markup};

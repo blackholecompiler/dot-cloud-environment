@@ -36,7 +36,7 @@ After the owner authorizes the check, point `setup/curio-sandbox-check` at the r
 
 ## Private rehearsal
 
-For a private channel only, use one encrypted Worker secret named `CURIO_MANUAL_SANDBOX` with the same four lines as the check. The single-line alternative uses vertical bars as separators. Set it directly on the Worker after migration 0007 and deployment. Use the same verified inputs. This binding fixes the mode to manual and blocks a public username on the channel. The owner can run /checkpublisher to repeat the read-only Telegram checks and /outbox to see the mode. Confirm the exact destination on every card. Remove this secret to end the rehearsal. Never combine it with separate publisher credentials, a mode, an automatic start or a trial window.
+For a private channel only, use one encrypted Worker secret named `CURIO_MANUAL_SANDBOX` with the same four lines as the check. The single-line alternative uses vertical bars as separators. Set it directly on the Worker after migration 0007 and deployment. Use the same verified inputs. This binding alone selects manual mode and blocks a public username on the channel. The owner can run /checkpublisher to repeat the read-only Telegram checks and /outbox to see the mode. Confirm the exact destination on every card. Remove this secret to end the rehearsal. Never combine it with separate publisher credentials, a mode, an automatic start or a trial window.
 
 ### Separate configuration
 
@@ -48,6 +48,12 @@ This branch is disabled by default. Keep the existing private webhook and owner 
 - A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of 12 successful sends in a Moscow day. No night catch-up job runs.
 - The [Telegram payload](https://core.telegram.org/bots/api#sendmessage) uses a bold headline and Russian source buttons. Checked image, video and audio URLs carry the full caption and credit. Shorten a caption over 1024 characters before another review. No silent truncation or second post. Telegram fetches remote files at delivery, so their contents may change. Check stable public URLs and reuse terms before approval.
 - Open /outbox if a confirmation disappears. It shows the last eight attempts. A successful response must contain the pinned channel ID and a positive message ID. Only the private callback contains delivery status. A failed callback never retries the post.
+
+## One private automatic test
+
+Migration 0008 creates an empty sandbox_once table. Only after explicit authorization, a database operator can pin one private channel ID, publisher username, start, end (at most one day), highest existing lead ID and current control message number. Use the existing encrypted rehearsal binding. The dedicated test timer must also be installed. The current release job includes the test timer only during its bounded December 31 window. Remove the trigger after the test. The next release outside the window clears it.
+
+Only new leads reviewed during the window can qualify. The same scoring, quiet hours, pause, spacing and delivery checks apply. The first reservation, even a failed or uncertain send, consumes the grant. After that or the deadline the private desk returns to manual. /pause cancels the test, even after /resume. Inspect /outbox before any further action. Revoke the grant by expiring it without changing historical delivery rows.
 
 ## Automatic operation
 

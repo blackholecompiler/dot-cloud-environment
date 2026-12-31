@@ -397,3 +397,91 @@ test('mixed or invalid rehearsal bindings disable both modes',async()=>{
     {CURIO_TRIAL_UTC:'trial'},{CURIO_MANUAL_SANDBOX:'invalid'},{CURIO_MANUAL_SANDBOX:''}])
     assert.equal(mode(publisherBindings({...config,...other})),'off');
 });
+
+test('media credit appears once and compact buttons retain their targets',async()=>{
+  const {channelPost,mediaReply}=await import('../curio/media.js');
+  const credit='© 2026 Example Lab / Paper (MIT)';
+  const r={...rank,need:'video',asset:'video',rights:'https://demo.example/license',
+    preview:{mime:'video/mp4',bytes:1000,credit}};
+  const line='Видео: © 2026 Example Lab / Paper, MIT, без изменений.';
+  const row={id:1,version:1,body:body+'\n\n'+line,evidence:'https://demo.example/release',
+    media:'https://demo.example/paper.mp4'};
+  const post=channelPost(row,r);
+  for(const sample of [post,mediaReply(row,r,{})]) {
+    assert.equal(sample.caption.split('Example Lab').length,2);
+    assert.ok(sample.caption.endsWith(line));
+  }
+  assert.deepEqual(post.reply_markup.inline_keyboard[0],[
+    {text:'Источник',url:row.evidence},{text:'Лицензия',url:r.rights}]);
+  for(const suffix of ['', '\nВидео: Example Lab', '\nФото: © 2026 Example Lab / Paper (CC BY)'])
+    assert.ok(channelPost({...row,body:body+suffix},r).caption.endsWith('Материал · '+credit));
+  const long={...row,body:body+'x'.repeat(1024)+'\n'+line};
+  assert.ok(mediaReply(long,r,{}).caption.endsWith('Credit · '+credit));
+  assert.equal(channelPost(long,r),null);
+});
+
+test('only a new story in the approved private channel can consume the one attempt',async t=>{
+  const {rehearsalCron,rehearsal}=await import('../curio/publisher.js');
+  const {publisherBindings}=await import('../curio/permissions.js');
+  const calls=[];
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  const target={...chat,id:-1000000012345};
+  const {seed,send,msg,tick,DB}=await desk(t,cfg,async req=>{
+    const method=req.url.split('/').pop();
+    calls.push(method);
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},
+      getChat:target,getChatMember:admin,sendMessage:{chat:target,message_id:7}};
+    if(method==='sendMessage') assert.equal((await req.json()).chat_id,String(target.id));
+    return Response.json({ok:true,result:data[method]});
+  });
+  const raw={...publisherBindings(cfg),DB};
+  const fire=()=>tick(noon*1000,rehearsalCron);
+  await seed(1);
+  await fire();
+  await DB.prepare('INSERT INTO sandbox_once VALUES(1,?,?,?,?,1,0)')
+    .bind(String(target.id),'fictional_bot',noon-600,noon+5400).run();
+  assert.equal(mode(await rehearsal({...raw,PUBLISHER_CHANNEL_ID:'-123'},noon)),'manual');
+  assert.equal(mode(await rehearsal(raw,noon+5400)),'manual');
+  assert.equal(mode(await rehearsal(raw,noon-601)),'manual');
+  const armed=await rehearsal(raw,noon);
+  assert.equal(mode(armed),'automatic');
+  await seed(2,rank,null,body,noon-900);
+  await fire();
+  assert.deepEqual(calls,[]);
+  await seed(3);await seed(4);
+  assert.match((await send(1,msg('/outbox'))).text,/one new post/);
+  await tick(noon*1000,publisherCron);
+  assert.deepEqual(calls,[]);
+  await Promise.all([fire(),fire()]);
+  await fire();
+  assert.equal(calls.filter(s=>s==='sendMessage').length,1);
+  assert.deepEqual((await DB.prepare('SELECT lead_id,status FROM publications').all()).results,
+    [{lead_id:4,status:'sent'}]);
+  assert.match((await send(2,msg('/outbox'))).text,/manual/);
+  assert.doesNotMatch((await send(3,msg('/today'))).text,/draft_4/);
+  // A stale timer instance after the gap still cannot consume a second attempt.
+  await DB.prepare("UPDATE publications SET status='rejected',message_id=NULL").run();
+  const intercepted=async url=>{
+    const m=url.split('/').pop();
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},getChat:target,getChatMember:admin};
+    calls.push(m);
+    return Response.json({ok:true,result:data[m]});
+  };
+  assert.match(await publishNext(armed,{cron:rehearsalCron,scheduledTime:(noon+3000)*1000},
+    intercepted,()=>noon+3000),/blocked/);
+  assert.equal(calls.filter(s=>s==='sendMessage').length,1);
+  assert.equal(mode(await rehearsal(raw,noon+3000)),'manual');
+});
+
+test('pause cancels a rehearsal even after resume',async t=>{
+  const {rehearsal}=await import('../curio/publisher.js');
+  const {DB,send,msg,cfg}=await desk(t);
+  const raw={...cfg,REQUIRE_PRIVATE_CHANNEL:true,CURIO_MANUAL_SANDBOX:'fixture',PUBLISHER_BOT_USERNAME:'fake_bot'};
+  await DB.prepare('INSERT INTO sandbox_once VALUES(1,?,?,?,?,0,0)')
+    .bind(env.PUBLISHER_CHANNEL_ID,'fake_bot',noon-600,noon+600).run();
+  assert.equal(mode(await rehearsal(raw,noon)),'automatic');
+  await send(1,msg('/pause',{message_id:1,date:noon}));
+  await send(2,msg('/resume',{message_id:2,date:noon+1}));
+  assert.equal(mode(await rehearsal(raw,noon+2)),'manual');
+});

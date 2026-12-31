@@ -118,7 +118,7 @@ export async function reviewedToday(db, now, unsent=false) {
 }
 
 export async function shortlist(db,now) {
-  const {rows,control}=await reviewedToday(db,now);
+  const {rows,control}=await reviewedToday(db,now,true);
   return {...simulate(rows,now),control};
 }
 

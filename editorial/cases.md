@@ -29,3 +29,4 @@
 | A verified short clip allows reuse with attribution. Format, size and credit are available. | Record the sample, terms and preview metadata. Preserve the credit in the private caption. |
 | Six strong items are already in /today. A new verified reset matters to readers. | Score it on its merits. The six highlights do not cap automatic delivery. |
 | A weak update would fill a twelfth slot. | Skip it. No minimum volume applies. |
+| A new animation tool release includes an older sample and export settings. | Name the visible action and date the sample honestly. Explain the new benefit simply. Put required attribution once in the preview credit field. |

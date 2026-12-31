@@ -2,6 +2,12 @@
 
 The private chat is the owner's everyday interface. Controls, feedback labels and summaries are in English. News posts can be in Russian. Dot uses the paired browser at `/brief`. The two interfaces share a separate editorial D1 database. The original session trial has no Telegram route.
 
+## Editor access
+
+Send /pair followed by a space and the complete 64-character ID from the intended browser directly in the owner chat. Compare the ID on the confirmation card with that browser. Never paste a cookie. Confirm 7 or 365 days within ten minutes, then reload /brief there. Pending buttons are single use. A replacement grant resets the expiry. The browser can read private preferences and edit drafts that may later publish in automatic mode.
+
+Use /browsers to see the active prefixes, Moscow expiry dates and individual revoke commands. Revoke a lost browser before approving its replacement. /pause stops publication and review separately. A browser can discard its cookie early. Never treat a server grant as proof that the browser retained it.
+
 ## Optional publisher on this branch
 
 The current deployment remains private. The [publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. Manual mode requires a separate confirmation button. In automatic mode previews are read-only and the timer selects from the full eligible pool. Private commands cannot enable publishing. /pause suspends delivery too.

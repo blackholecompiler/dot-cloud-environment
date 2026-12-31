@@ -88,7 +88,7 @@ export function sandboxSettings(input) {
   };
 }
 
-// A single private rehearsal secret can only enable manual delivery.
+// The private secret alone can only enable manual delivery.
 // Mixed settings fail closed, including for scheduled and browser requests.
 export function publisherBindings(env) {
   if (env.CURIO_MANUAL_SANDBOX === undefined) return env;

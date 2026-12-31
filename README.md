@@ -12,7 +12,7 @@ The private release includes an owner-only [/today shortlist](docs/telegram.md#d
 
 ## Channel preparation
 
-The desk supports a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007 and private configuration. Use the private rehearsal binding for owner-confirmed test posts only. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. No live rehearsal has been performed.
+The desk supports a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007 and private configuration. Use the private rehearsal binding for owner-confirmed test posts only. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. A manually approved video reached a private test channel. Migration 0008 adds owner-managed browser approvals and a separate, bounded single-post rehearsal. Routine automatic publishing is still off.
 
 ## Next trial
 

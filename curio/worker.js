@@ -1,5 +1,5 @@
 import { publisherBindings } from './permissions.js';
-import { publishNext, publisherCron } from './publisher.js';
+import { publishNext, publisherCron, rehearsal, rehearsalCron } from './publisher.js';
 import { readRank } from './selection.js';
 import { collectSlot, trialHour, windowStart } from './trial.js';
 import { webhook } from './telegram.js';
@@ -146,15 +146,19 @@ async function handle(request, env) {
   const session = known ? token : hex(crypto.getRandomValues(new Uint8Array(32)));
   const fingerprint = await digest(url.origin + '/' + session);
   const db = env.DB;
-  if (!known || !await db.prepare('SELECT 1 FROM editors WHERE fingerprint=? AND expires>unixepoch()')
-    .bind(fingerprint).first()) {
+  const approval = known && await db.prepare('SELECT expires-unixepoch() AS remaining FROM editors WHERE fingerprint=? AND expires>unixepoch()')
+    .bind(fingerprint).first();
+  const cookie = age => cookieName+'='+session+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+age;
+  if (!approval) {
     if (post) return reply(403, 'Browser not approved.');
-    const extra = known ? {} : { 'Set-Cookie': cookieName + '=' + session + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=172800' };
+    const extra = known ? {} : { 'Set-Cookie': cookie(172800) };
     return reply(200, pairing(fingerprint), { ...html, ...extra });
   }
   const revision = (await digest(policy)).slice(0, 16);
   const enabled = !env.CURIO_TRIAL_UTC && env.COLLECT === 'on';
-  if (!post) return reply(200, await desk(db, url, policy, revision, enabled, env), html);
+  // Refresh only the browser's retention. A GET never extends the server grant.
+  if (!post) return reply(200, await desk(db, url, policy, revision, enabled, env),
+    {...html,'Set-Cookie':cookie(Math.min(365*86400,Math.max(172800,approval.remaining)))});
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
     return reply(415, 'Use the form.');
   const size = Number(request.headers.get('Content-Length'));
@@ -192,10 +196,15 @@ async function handle(request, env) {
 
 export default {
   async fetch(request, env) {
-    try { return await handle(request, publisherBindings(env)); }
+    try { return await handle(request, await rehearsal(publisherBindings(env))); }
     catch { return reply(503, 'Curio is temporarily unavailable. Check your saved decisions before trying again.'); }
   },
   async scheduled(event, env) {
+    if (event.cron===rehearsalCron) {
+      const current=await rehearsal(publisherBindings(env));
+      if (current.rehearsal) await publishNext(current,event);
+      return;
+    }
     if (event.cron===publisherCron) {
       await publishNext(publisherBindings(env),event);
       return;

@@ -55,6 +55,8 @@ const help = [
   'Curio · Private desk',
   'Send a link or forward a story for review.',
   '/outbox — channel mode and recent attempts',
+  '/browsers — view or revoke editor access',
+  '/pair — approve an editor browser',
   '/today — see the strongest drafts and simulated times in Moscow',
   '/drafts — review and rate drafts',
   '/missed — review holds and skips, give feedback or request another look',

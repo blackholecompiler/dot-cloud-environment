@@ -102,7 +102,9 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     (trialHour(env) !== null ? '<small>Timed collection active · automatic checks only</small>' : '<small>Collection off</small>'));
   const notice = q.has('added') ? (q.get('added') === '1' ? 'Added to inbox' : 'This link is already in Curio') :
     /^\d{1,2}$/.test(q.get('saved')) ? 'Decisions saved · ' + q.get('saved') : '';
-  const delivery = env.PUBLISH_MODE==='automatic' ?
+  const delivery = env.rehearsal ?
+    '<p class="notice">One private test is active. A new qualifying draft may be sent to the test channel automatically.</p>' :
+    env.PUBLISH_MODE==='automatic' ?
     '<p class="notice">Automatic mode configured. Verified ranked drafts may reach the channel without another review.</p>' : '';
   const top = delivery + (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;
   if (brief) {
