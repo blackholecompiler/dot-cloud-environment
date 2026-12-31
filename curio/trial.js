@@ -32,7 +32,7 @@ export async function collectSlot(env, scheduled, now = Date.now(), run = collec
     .bind(state,JSON.stringify(results),slot/1000).run();
 }
 
-export async function trialReport(db,env) {
+export async function trialReport(db,env,mode='off') {
   const start = windowStart(env);
   if (start === null) return 'No collection trial configured.';
   const begin = start/1000, end = (start+day)/1000;
@@ -64,6 +64,6 @@ export async function trialReport(db,env) {
     'Saved batches · ' + b.total + '   Quiet · ' + b.quiet,
     ...Array.from(counts,([name,c])=>name + ' · ' + c.ok + ' OK · ' + c.failed + ' failed · ' + c.wait + ' deferred · +' + c.added),
     'Batch counts include manual reviews. Check Scheduled for actual Dot runs and /sources for coverage.',
-    'Publishing off'
+    'Publishing ' + mode
   ].join('\n');
 }

@@ -32,7 +32,7 @@ function page(body, privateView = true) {
   .copy{white-space:pre-wrap}.notice{background:#d7f0df;border-radius:8px;padding:12px 16px}
   hr{border:0;border-top:1px solid #cdd8cd;margin:18px 0}button{margin-top:8px}
   @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}header small{width:100%}article,aside{padding:16px}nav a{padding:9px}}
-  </style></head><body><header><div><b>Curio</b><small>Editorial desk · Publishing off</small>
+  </style></head><body><header><div><b>Curio</b><small>Editorial desk · Drafts only</small>
   ${privateView ? '<a href="/">Desk</a><a href="/brief">Dot brief</a>' : ''}</div></header>
   <main>${body}</main></body></html>`;
 }

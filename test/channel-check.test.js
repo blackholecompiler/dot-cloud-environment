@@ -15,11 +15,11 @@ const admin = {
   can_send_welcome_messages: false
 };
 
-async function check({ me = bot, target = chat, member = admin, config = env } = {}) {
+async function check({ me = bot, hook = {url:''}, target = chat, member = admin, config = env } = {}) {
   const calls = [];
   const status = await inspectChannel(config, async (url, opts) => {
     calls.push([url, opts.method, opts.redirect, JSON.parse(opts.body)]);
-    return Response.json({ ok: true, result: [me, target, member][calls.length - 1] });
+    return Response.json({ ok: true, result: [me, hook, target, member][calls.length - 1] });
   });
   return { status, calls };
 }
@@ -29,9 +29,10 @@ test('permission check reads only the pinned bot and channel with redirects disa
   const result = await check();
   assert.equal(result.status, 'permissions-match');
   assert.deepEqual(result.calls, [
-    [base+'getMe', 'POST', 'error', {}],
-    [base+'getChat', 'POST', 'error', { chat_id: '-100123' }],
-    [base+'getChatMember', 'POST', 'error', { chat_id: '-100123', user_id: 42 }]
+    [base+'getMe', 'POST', 'manual', {}],
+    [base+'getWebhookInfo', 'POST', 'manual', {}],
+    [base+'getChat', 'POST', 'manual', { chat_id: '-100123' }],
+    [base+'getChatMember', 'POST', 'manual', { chat_id: '-100123', user_id: 42 }]
   ]);
 });
 
@@ -54,7 +55,7 @@ test('stop at the first identity or channel mismatch', async () => {
   for (const patch of [{ id: -100124 }, { title: 'Other' }, { type: 'supergroup' }]) {
     const result = await check({ target: { ...chat, ...patch } });
     assert.equal(result.status, 'channel-mismatch');
-    assert.equal(result.calls.length, 2);
+    assert.equal(result.calls.length, 3);
   }
   assert.equal((await check({ member: { ...admin, user: { ...bot, id: 43 } } })).status, 'bot-mismatch');
 });
@@ -79,5 +80,13 @@ test('API failures produce a constant result without leaking secrets or retrying
     assert.equal(await inspectChannel(env, async () => { calls++; return reply(); }),
       'verification-unavailable');
     assert.equal(calls, 1);
+  }
+});
+
+test('a publisher cannot be connected to another webhook', async () => {
+  for (const hook of [{ url:'https://existing.example/telegram' }, {}]) {
+    const result = await check({ hook });
+    assert.equal(result.status,'webhook-attached');
+    assert.equal(result.calls.length,2);
   }
 });

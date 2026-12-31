@@ -53,7 +53,8 @@ export async function context(db) {
 
 const help = [
   'Curio · Private desk',
-  'Send a link or forward a story for review. Publishing is off.',
+  'Send a link or forward a story for review.',
+  '/outbox — channel mode and recent attempts',
   '/today — see the strongest drafts and simulated times in Moscow',
   '/drafts — review and rate drafts',
   '/missed — review holds and skips, give feedback or request another look',
@@ -171,7 +172,7 @@ async function draft(db, id, previewVersion = null) {
   return {...storyText(r.body,prefix),reply_markup:keyboard};
 }
 
-async function status(db, collect) {
+async function status(db, collect, mode) {
   const counts = (await db.prepare('SELECT state,count(*) AS n FROM leads GROUP BY state').all()).results;
   const n = Object.fromEntries(counts.map(r=>[r.state,r.n]));
   const last = await db.prepare('SELECT max(created) AS stamp FROM submissions').first();
@@ -179,7 +180,7 @@ async function status(db, collect) {
   return [
     (await paused(db)) ? '⏸ Review paused' : 'Review enabled',
     'Collection setting · ' + (collect ? 'on' : 'off'),
-    'Channel publishing is off',
+    'Channel publishing is ' + mode + ' · /outbox',
     'Inbox · ' + (n.new || 0) + '   On hold · ' + (n.hold || 0),
     'Drafts · ' + (n.draft || 0) + '   Skipped · ' + (n.skip || 0),
     'Last saved batch · ' + utc(last.stamp),
@@ -187,7 +188,7 @@ async function status(db, collect) {
   ].join('\n');
 }
 
-export async function answer(db, command, collect) {
+export async function answer(db, command, collect, mode = 'off') {
   const media = command.match(/^\/media_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
   if (media) return draft(db,Number(media[1]),Number(media[2]));
   const item = command.match(/^\/draft_([1-9]\d{0,14})$/);
@@ -195,8 +196,8 @@ export async function answer(db, command, collect) {
   const queue = command.match(/^\/(drafts|missed|examples)(?:_([1-9]\d{0,5}))?$/);
   if (queue) return list(db,queue[1],Number(queue[2] || 1));
   switch (command) {
-    case '/today': return today(db);
-    case '/pause': case '/resume': case '/status': return status(db,collect);
+    case '/today': return today(db,undefined,mode);
+    case '/pause': case '/resume': case '/status': return status(db,collect,mode);
     case '/sources': {
       const [checks,delays] = await db.batch([
         db.prepare('SELECT * FROM sources'),
@@ -227,6 +228,6 @@ export async function answer(db, command, collect) {
         ...recent.slice(0,2).map(exampleText));
       return text.join('\n').slice(0,4000);
     }
-    default: return help;
+    default: return help + '\nChannel publishing is ' + mode;
   }
 }
