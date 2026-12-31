@@ -12,7 +12,7 @@ The private release includes an owner-only [/today shortlist](docs/telegram.md#d
 
 ## Channel preparation
 
-The [read-only permission check](docs/channel.md) is a standalone setup tool. The live bot remains private. The check has no send method and requires separate setup before use with Telegram.
+The live desk is still private. This branch adds an [owner-confirmed publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007, a separate release and private configuration. No automatic channel delivery is implemented. No live rehearsal has been performed.
 
 ## Next trial
 

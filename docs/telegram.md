@@ -2,6 +2,10 @@
 
 The private chat is the owner's everyday interface. Controls, feedback labels and summaries are in English. News posts can be in Russian. Dot uses the paired browser at `/brief`. The two interfaces share a separate editorial D1 database. The original session trial has no Telegram route.
 
+## Optional publisher on this branch
+
+The current deployment remains private. The [manual publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. A separate confirmation button is required in manual mode. Private commands cannot enable publishing.
+
 ## A first pass
 
 1. Send `/start` in the private chat. Forward a public post, paste a public HTTPS link, or forward a short text excerpt. Curio queues the first usable HTTPS link, a public channel permalink if available, or a text lead. It never follows the submitted URL. Include a short description with a bare link to make review easier. Avoid private conversations, credentials, signed downloads and personal information.
@@ -30,7 +34,7 @@ The route is off in the repository configuration. No bot token, private identifi
 - Follow the [isolated setup](curio.md) and apply all six Curio migrations in order. Never bind the session trial database. Keep one owner per database.
 - Store two private bindings on the new Worker. `TG_OWNER_ID` is the positive decimal Telegram user ID of the owner, which must also match the private chat. `TG_WEBHOOK_SECRET` is an independent random value, 32–256 characters from the Bot API's allowed alphabet. Keep both out of Git, logs and chat. Anyone with the webhook secret could impersonate Telegram. Disable the route and rotate it if exposed.
 - Use the bot token only in a trusted setup environment to [register the webhook](https://core.telegram.org/bots/api#setwebhook) at the Worker HTTPS path `/telegram`. Supply the matching secret_token, allowed_updates of message and callback_query, and max_connections of 1 for the pilot. Do not discard pending updates. Disable access by removing the private bindings and unregistering the webhook. Check for an existing integration first.
-- This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives a single private message, media reply or callback acknowledgement. The Worker never holds the bot token. It cannot observe delivery, push drafts in the background or send to a channel. If a reply is lost, check state with a fresh command.
+- This build uses [Bot API replies in the webhook response](https://core.telegram.org/bots/api#making-requests-when-getting-updates). Telegram receives a single private message, media reply or callback acknowledgement. The Worker never holds the private bot token. Webhook replies cannot report delivery. Optional channel sends use a separate publisher credential. If a reply is lost, check state with a fresh command.
 - D1 records a handled update number with its mutation. Retries within the three-day retention window return an empty acknowledgement. Cleanup runs on subsequent owner updates. Leads contain a normalized link and up to 480 characters of descriptive text. No raw update bodies, private sender IDs, media downloads or bot tokens are stored. Text-only forwards use a hash of the excerpt for deduplication. Repeated links stay in the original queue state.
 - The paired browser can see saved leads, the active watchlist and the most recent 12 ratings on current drafts. Keep all of this private. The authenticated webhook and the browser cookie have separate permissions. Disable the pairing when the review is over.
 

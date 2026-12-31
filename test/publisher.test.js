@@ -1,0 +1,245 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fixture } from './desk-fixture.js';
+import { preview, confirm, outbox, mode } from '../curio/publisher.js';
+
+const env = { PUBLISHER_TOKEN: '42:synthetic', PUBLISHER_BOT_ID: '42',
+  PUBLISHER_CHANNEL_ID: '-100123', PUBLISHER_CHANNEL_TITLE: 'Fictional test channel' };
+const bot = { id: 42, is_bot: true };
+const chat = { id: -100123, title: env.PUBLISHER_CHANNEL_TITLE, type: 'channel' };
+const admin = {
+  status: 'administrator', user: bot, can_post_messages: true, can_manage_chat: true,
+  can_be_edited: false, is_anonymous: false, can_edit_messages: false,
+  can_delete_messages: false, can_manage_video_chats: false, can_restrict_members: false,
+  can_promote_members: false, can_change_info: false, can_invite_users: false,
+  can_post_stories: false, can_edit_stories: false, can_delete_stories: false,
+  can_send_welcome_messages: false
+};
+
+
+const noon = Date.parse('2026-03-01T09:00:00Z')/1000;
+const clock = () => noon;
+const secret = 'fixture-only-'.repeat(3);
+const manual = {...env,PUBLISH_MODE:'manual',TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret};
+const rank = {verified:true,wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
+  need:'text',asset:'none',occurred:'2026-03-01T06:00:00Z'};
+const body = '⚡ **Новые лимиты 🎉**\nПроверьте баланс <b> & _';
+async function desk(t,bindings=manual) {
+  const calls=[];
+  const app=await fixture('off',req=>{calls.push(req.url);return new Response(null,{status:500});},bindings);
+  t.after(async()=>{ await app.close(); assert.deepEqual(calls,[]); });
+  const DB=app.db;
+  const seed=async(id=1,details=rank,media=null,copy=body,reviewed=noon-120)=>{
+    await DB.prepare(`INSERT INTO leads(id,url,title,source,state,version,event,evidence,body,media,reviewed)
+      VALUES(?,?,'Title','Demo','draft',1,?,'https://source.example/story',?,?,?)`)
+      .bind(id,'https://source.example/'+id,'event-'+id,copy,media,reviewed).run();
+    await DB.prepare('INSERT INTO draft_rank VALUES(?,1,?)').bind(id,JSON.stringify(details)).run();
+  };
+  const owner={id:100,is_bot:false},chat={id:100,type:'private'};
+  const msg=(text,extra={})=>({message:{chat,from:owner,text,...extra}});
+  const tap=(data,from=owner,extra={})=>({callback_query:{data,id:'cb',from,
+    message:{chat,from:{id:99,is_bot:true},message_id:7,...extra}}});
+  const send=async(update_id,update,key=secret)=>{
+    const response=await app.request('/telegram',{method:'POST',
+      headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':key},
+      body:JSON.stringify({update_id,...update})});
+    if (response.status===403) return 403;
+    assert.equal(response.status,200);
+    const raw=await response.text();
+    return raw ? JSON.parse(raw) : null;
+  };
+  return {cfg:{...bindings,DB},seed,DB,send,msg,tap};
+}
+
+function api({onCheck,reply,permissions=admin}={}) {
+  const sent=[];
+  const transport=async(url,init)=>{
+    const method=url.split('/').pop();
+    const ok=result=>Response.json({ok:true,result});
+    if (method==='getMe') return ok(bot);
+    if (method==='getChat') return ok(chat);
+    if (method==='getChatMember') { await onCheck?.(); return ok(permissions); }
+    sent.push({method,body:JSON.parse(init.body),redirect:init.redirect,url});
+    if (reply) return reply();
+    return ok({chat,message_id:70});
+  };
+  return {sent,transport};
+}
+async function card(cfg,id=1,at=noon) {
+  const p=await preview(cfg,id,1,at);
+  assert.equal(typeof p,'object',String(p));
+  const btn=p.reply_markup.inline_keyboard.at(-1)[0];
+  assert.match(btn.text,/Publish .*Fictional test channel/);
+  assert.ok(btn.callback_data.length<=64);
+  return btn.callback_data.slice(8);
+}
+
+test('disabled by default, preview cannot send, no channel approval from a forward',async t=>{
+  const {cfg,seed,send,msg,tap,DB}=await desk(t,{...manual,PUBLISH_MODE:'preview'});
+  await seed();
+  assert.equal(mode(env),'off');
+  assert.equal(mode({...manual,CURIO_TRIAL_UTC:'trial'}),'off');
+  assert.equal(mode({...manual,PUBLISHER_TOKEN:''}),'off');
+  const p=await preview(cfg,1,1,noon);
+  assert.equal(p.reply_markup.inline_keyboard.length,1);
+  assert.match(await confirm(cfg,'unused'),/disabled/);
+  assert.match((await send(1,msg('/outbox'))).text,/preview/);
+  assert.equal((await send(2,msg('/post_1_1',{forward_origin:{type:'user'}}))).reply_markup,undefined);
+  assert.match((await send(3,tap('publish:'+crypto.randomUUID()))).text,/disabled/);
+  assert.equal((await DB.prepare('SELECT count(*) n FROM post_cards').first()).n,0);
+});
+
+test('owner-only webhook, forged or stale callbacks and update redelivery',async t=>{
+  const {cfg,seed,send,tap,msg}=await desk(t);
+  await seed();
+  const data='publish:'+await card(cfg);
+  assert.equal(await send(1,tap(data),'wrong'),403);
+  assert.equal(await send(2,tap(data,{id:333})),null);
+  assert.equal(await send(3,tap(data,undefined,{chat:{id:100,type:'group'}})),null);
+  assert.equal(await send(4,tap(data,undefined,{forward_origin:{type:'user'}})),null);
+  assert.equal(await send(5,msg('/post_1_1',{from:{id:444}})),null);
+  const bogus=tap('publish:'+crypto.randomUUID());
+  assert.match((await send(6,bogus)).text,/expired/);
+  assert.equal(await send(6,bogus),null);
+  assert.match((await send(7,msg('/status'))).text,/manual/);
+});
+
+test('two approvals of one draft send once and never leak private controls',async t=>{
+  const {cfg,seed,DB}=await desk(t);
+  await seed();
+  const a=await card(cfg),b=await card(cfg);
+  const {sent,transport}=api();
+  const results=await Promise.all([a,b].map(n=>confirm(cfg,n,transport,clock)));
+  assert.equal(results.filter(s=>s.includes('Published')).length,1);
+  assert.equal(sent.length,1);
+  const p=sent[0];
+  assert.equal(p.redirect,'error');
+  assert.equal(p.url,'https://api.telegram.org/bot42:synthetic/sendMessage');
+  assert.equal(p.body.chat_id,env.PUBLISHER_CHANNEL_ID);
+  assert.equal(p.body.text,body.replaceAll('**',''));
+  assert.equal(p.body.entities[0].length,'Новые лимиты 🎉'.length);
+  assert.doesNotMatch(JSON.stringify(p.body),/callback_data|publish:|vote:|Private|parse_mode/);
+  assert.match(await outbox(cfg),/sent · message 70/);
+  await DB.prepare('UPDATE leads SET version=2 WHERE id=1').run();
+  await DB.prepare('INSERT INTO draft_rank VALUES(1,2,?)').bind(JSON.stringify(rank)).run();
+  assert.match(await preview(cfg,1,2,noon+2800),/reserved/);
+  await DB.prepare("UPDATE leads SET state='hold' WHERE id=1").run();
+  await seed(2);
+  await DB.prepare("UPDATE leads SET event='event-1' WHERE id=2").run();
+  assert.match(await preview(cfg,2,1,noon+2800),/reserved/);
+});
+
+test('off by one boundaries, daily cap and racing independent stories',async t=>{
+  const {cfg,seed,DB}=await desk(t);
+  const start=noon-10800;
+  await seed(1,{...rank,occurred:'2026-03-01T04:30:00Z'},null,body,start-600);
+  assert.match(await preview(cfg,1,1,start-1),/Quiet/);
+  await card(cfg,1,start);
+  await seed(2);
+  const a=await card(cfg),b=await card(cfg,2);
+  const {sent,transport}=api();
+  await Promise.all([a,b].map(n=>confirm(cfg,n,transport,clock)));
+  assert.equal(sent.length,1);
+  const next=3-(await DB.prepare('SELECT lead_id FROM publications').first()).lead_id;
+  const ticket=await card(cfg,next,noon+2699);
+  assert.match(await confirm(cfg,ticket,transport,()=>noon+2699),/blocked/);
+  assert.match(await confirm(cfg,ticket,transport,()=>noon+2700),/Published/);
+  for (let i=3;i<=7;i++) {
+    await seed(i);
+    const at=noon+(i-1)*2700;
+    const result=await confirm(cfg,await card(cfg,i,at),transport,()=>at);
+    assert.match(result,i===7 ? /blocked/ : /Published/);
+  }
+  assert.equal(sent.length,6);
+});
+
+test('stale approvals fail after edits, destination changes, expiry, negative feedback and pause',async t=>{
+  const {cfg,seed,DB}=await desk(t);
+  await seed();
+  const key=await card(cfg);
+  const {sent,transport}=api();
+  assert.match(await confirm(cfg,key,transport,()=>noon+600),/expired/);
+  assert.match(await confirm({...cfg,PUBLISHER_CHANNEL_ID:'-123'},key,transport,clock),/check failed/);
+  assert.match(await confirm(cfg,key,api({permissions:{...admin,can_delete_messages:true}}).transport,clock),/check failed/);
+  const pause=api({onCheck:()=>DB.prepare('UPDATE controls SET paused=1,changed=1').run()});
+  assert.match(await confirm(cfg,key,pause.transport,clock),/Paused/);
+  assert.equal(pause.sent.length,0);
+  await DB.prepare('UPDATE controls SET paused=0,changed=2').run();
+  assert.match(await confirm(cfg,key,transport,clock),/expired/);
+  const next=await card(cfg);
+  await DB.prepare("UPDATE leads SET body=body||' changed'").run();
+  assert.match(await confirm(cfg,next,transport,clock),/changed/);
+  await DB.prepare('UPDATE leads SET body=?').bind(body).run();
+  await DB.prepare("INSERT INTO feedback(lead_id,version,dimension,rating,update_no) VALUES(1,1,'topic','dislike',1)").run();
+  assert.match(await confirm(cfg,next,transport,clock),/shortlist/);
+  await DB.prepare('DELETE FROM feedback').run();
+  await DB.prepare('UPDATE leads SET version=version+1').run();
+  assert.match(await confirm(cfg,next,transport,clock),/shortlist/);
+  assert.equal(sent.length,0);
+});
+
+test('reject weak, late and expired drafts, including a card crossing 22:00',async t=>{
+  const {cfg,seed}=await desk(t);
+  await seed(1,{...rank,wow:3});
+  await seed(2,{...rank,wow:0});
+  await seed(3,{...rank,expires:'2026-03-01T09:00:00Z'});
+  const late=noon+36000;
+  const key=await card(cfg,1,late-1);
+  const {transport,sent}=api();
+  assert.match(await confirm(cfg,key,transport,()=>late),/90 points/);
+  for(const id of [2,3]) assert.match(await preview(cfg,id,1,noon),/shortlist/);
+  assert.equal(sent.length,0);
+});
+
+test('uncertain, mismatched and rejected results cannot trigger a duplicate or fallback',async t=>{
+  const {cfg,seed,DB}=await desk(t);
+  await seed(); await seed(2);
+  for(const [status,reply] of [
+    ['unknown',()=>{throw Error('test timeout');}],
+    ['unknown',()=>new Response('gateway',{status:502})],
+    ['unknown',()=>Response.json({ok:true,result:{chat:{...chat,id:-999},message_id:4}})],
+    ['rejected',()=>Response.json({ok:false,error_code:400},{status:400})]
+  ]) {
+    const {sent,transport}=api({reply});
+    const key=await card(cfg);
+    const second=await card(cfg,2);
+    await confirm(cfg,key,transport,clock);
+    await confirm(cfg,key,transport,clock);
+    assert.match(await outbox(cfg),new RegExp(status));
+    if(status==='unknown') assert.match(await confirm(cfg,second,transport,clock),/blocked/);
+    assert.equal(sent.length,1);
+    // Simulate process death before recording a result.
+    await DB.prepare("UPDATE publications SET status='sending',finished=NULL").run();
+    assert.match(await confirm(cfg,second,transport,clock),/blocked/);
+    assert.equal(sent.length,1);
+    await DB.prepare('DELETE FROM publications').run();
+  }
+});
+
+test('image, video and audio keep attribution and exact captions, never a partial post',async t=>{
+  const {cfg,seed}=await desk(t);
+  let id=0;
+  for(const [asset,mime,method,field] of [
+    ['image','image/jpeg','sendPhoto','photo'],['video','video/mp4','sendVideo','video'],
+    ['audio','audio/mpeg','sendAudio','audio']
+  ]) {
+    id++;
+    const url='https://demo.example/sample'+id;
+    const details={...rank,asset,need:asset,rights:'https://demo.example/rights',
+      preview:{bytes:512,mime,credit:'Example Studio'}};
+    await seed(id,details,url);
+    const at=noon+id*3000;
+    const {sent,transport}=api();
+    const p=await preview(cfg,id,1,at);
+    await confirm(cfg,await card(cfg,id,at),transport,()=>at);
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].method,method);
+    assert.equal(sent[0].body[field],url);
+    assert.equal(sent[0].body.caption,p.caption);
+    assert.match(p.caption,/Example Studio/);
+    assert.equal(sent[0].body.reply_markup.inline_keyboard.length,1);
+    assert.equal(sent[0].body.reply_markup.inline_keyboard[0][1].url,details.rights);
+    if(id===1) await seed(4,details,url,body+'a'.repeat(1000));
+  }
+  assert.match(await preview(cfg,4,1,noon),/1024/);
+});

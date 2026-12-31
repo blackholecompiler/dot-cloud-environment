@@ -62,3 +62,22 @@ export function mediaReply(row,rank,keyboard) {
   return {method:format.method,[format.field]:row.media,caption:content.text,
     caption_entities:content.entities,reply_markup:keyboard};
 }
+
+
+// Public copy has no private header, commands, ratings or feedback controls.
+// Keep the full explanation and credit together or decline the preview.
+export function channelPost(row,rank) {
+  const buttons = [{text:'Источник ↗',url:row.evidence}];
+  const content = storyText(row.body,'',rank.preview ? '\n\nМатериал · ' + rank.preview.credit : '');
+  const reply_markup = {inline_keyboard:[buttons]};
+  if (!rank.preview) {
+    if (row.media) buttons.push({text:'Демо ↗',url:row.media});
+    return {method:'sendMessage',...content,link_preview_options:{is_disabled:true},reply_markup};
+  }
+  previewInfo(rank,row.media,rank.preview);
+  if (content.text.length > 1024) return null;
+  buttons.push({text:'Условия использования ↗',url:rank.rights});
+  const format = types[rank.asset];
+  return {method:format.method,[format.field]:row.media,caption:content.text,
+    caption_entities:content.entities,reply_markup};
+}

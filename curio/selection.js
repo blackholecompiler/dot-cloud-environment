@@ -4,7 +4,7 @@ import { link } from './sources.js';
 const weights = { wow:6, usefulness:5, relevance:4, novelty:3, presentation:2 };
 const day = 86400;
 const moscow = 3*3600;
-const midnight = now => Math.floor((now + moscow)/day)*day - moscow;
+export const midnight = now => Math.floor((now + moscow)/day)*day - moscow;
 const clock = time => new Date((time + moscow)*1000).toISOString().slice(11,16);
 
 function instant(value) {
@@ -99,21 +99,26 @@ function replay(picks,start) {
   return picks.map(r=>({...r,time:times.get(r)}));
 }
 
-export async function today(db, now = Math.floor(Date.now()/1000)) {
+export async function shortlist(db, now) {
   const [control, drafts] = await db.batch([
-    db.prepare('SELECT paused FROM controls WHERE slot=1'),
-    db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,substr(l.body,1,160) AS body,k.details,
+    db.prepare('SELECT paused,changed,message_no FROM controls WHERE slot=1'),
+    db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,l.body,l.evidence,k.details,
       EXISTS(SELECT 1 FROM feedback f WHERE f.lead_id=l.id AND f.version=l.version
         AND f.rating IN ('dislike','repeat')) AS blocked
       FROM leads l LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
       WHERE l.state='draft' AND l.reviewed BETWEEN ? AND ?`).bind(midnight(now),now)
   ]);
-  const {selected,reserve,unranked,excluded} = simulate(drafts.results,now);
-  const stop = control.results[0].paused;
+  return {...simulate(drafts.results,now),control:control.results[0]};
+}
+
+export async function today(db, now = Math.floor(Date.now()/1000), mode = 'off') {
+  const {selected,reserve,unranked,excluded,control} = await shortlist(db,now);
+  const stop = control.paused;
   const date = new Date((now+moscow)*1000).toISOString().slice(0,10);
   return [
     'Curio · Today · ' + date + ' MSK',
-    stop ? 'Paused · Preview only' : 'Simulated times · Publishing off',
+    stop ? 'Paused · Preview only' : 'Simulated times · Publishing ' + mode,
+    ...(mode !== 'off' && !stop ? ['Open /post_ID_VERSION to preview. Nothing sends on open. See /outbox.'] : []),
     'Quiet hours 00:00–09:00 MSK',
     '',
     ...selected.map(r=>{
@@ -121,7 +126,8 @@ export async function today(db, now = Math.floor(Date.now()/1000)) {
       const command = mediaCommand(r,r.rank);
       return '/draft_' + r.id + ' · ' + Array.from(title).slice(0,96).join('') +
         '\n' + describe(r.rank) + (stop ? '' : ' · ' + r.time) +
-        (command ? '\nPreview ' + command : '');
+        (command ? '\nPreview ' + command : '') +
+        (mode !== 'off' && !stop ? '\nChannel preview /post_' + r.id + '_' + r.version : '');
     }),
     ...(selected.length ? [] : ['No picks yet.']),
     '',

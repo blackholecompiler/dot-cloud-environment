@@ -1,6 +1,6 @@
 # Channel preparation
 
-The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The desk, Dot and CI do not invoke it with real credentials.
+The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed manual publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
 
 ## Rehearse privately first
 
@@ -27,12 +27,21 @@ Run `node scripts/check-channel.js` with Node 24.2+ in that environment. No pack
 
 The result covers one channel. Review the bot's other memberships separately. Remove test privileges when finished. Do not infer publication approval from a successful check.
 
-## Before any real post
+## Proposed private rehearsal
 
-The following delivery controls still need implementation and testing. Keep the release disabled until they pass.
+This branch is disabled by default. Keep the existing private webhook and owner bindings. Only after owner approval, apply [0007](../curio/migrations/0007_publications.sql) to the desk after 0006 and release the reviewed code. No scheduled task or editorial browser can approve delivery. Keep production and rehearsal data separate. Delivery locks are global within a database, including across destination changes.
 
-- The Worker must authenticate the owner, pin a single destination and require explicit approval of the exact draft version in manual mode. Neither forwarded text nor browser input can set a destination. Start with no automatic sends.
-- Recheck pause, expiry, media reuse and the live Moscow clock at send time. Block all posts from midnight to 09:00. Respect the shortlist's daily cap, spacing and late-evening threshold against recorded deliveries. Re-evaluate overnight items in the morning.
-- Reserve a stable event once in D1, even for simultaneous approvals or revisions. Record Telegram's message ID on success. Hold unknown outcomes for manual reconciliation. Never retry a channel post because a private confirmation failed.
-- Test authorization, stale buttons, pause, clock boundaries, concurrent requests, crashes and ambiguous timeouts with fakes first. Separately authorize an end-to-end rehearsal in the private test channel. Check real text, permitted media, credits and fallback behavior.
-- Before a production launch, obtain owner approval, pin the production identity independently, repeat the read-only check, and review one exact post and its destination before the first send. Keep automatic mode off until separately approved.
+- With no `PUBLISH_MODE`, publishing stays off. Set `PUBLISH_MODE` to `preview` for owner-only rendering with no publisher credential. Open /today and choose a numbered /post command. This shows the full public copy and links in private. There is no publish button in preview mode.
+- For a separately authorized private test, set the four private bindings above as Worker secrets for the dedicated publisher. Independently confirm the destination and check the publisher's previous webhook, especially after repurposing a bot. Keep its credentials away from the editor, logs and public repository. Set the private Worker binding `PUBLISH_MODE` to `manual` last. The limited collection trial binding disables this mode.
+- In the owner's private desk open /today, then /post_ID_VERSION. Only a current shortlisted revision can produce a card. Check the destination title and numeric ID on the button, the full draft, sources and media rights. Tap Publish only if the exact post and destination are approved. Ignore the card to let it expire within ten minutes. /pause stops new sends and invalidates cards across /resume. A request already handed to Telegram cannot be recalled.
+- A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of six successful sends in a Moscow day. No night catch-up job runs.
+- The [Telegram payload](https://core.telegram.org/bots/api#sendmessage) uses a bold headline and Russian source buttons. Checked image, video and audio URLs carry the full caption and credit. Shorten a caption over 1024 characters before another review. No silent truncation or second post. Telegram fetches remote files at delivery, so their contents may change. Check stable public URLs and reuse terms before approval.
+- Open /outbox if a confirmation disappears. It shows the last eight attempts. A successful response must contain the pinned channel ID and a positive message ID. Only the private callback contains delivery status. A failed callback never retries the post.
+
+## Handling failures
+
+The Worker reserves the event and lead in one conditional database write. Another approval cannot bypass an active reservation. An explicit Telegram rejection locks that story. A crash or uncertain response leaves a sending or unknown entry and blocks all deliveries. There is no automatic resend or unlock.
+
+Pause and compare the channel history with the draft and recorded time. Preserve the records. A trusted operator must reconcile an unresolved attempt against the actual channel before any further posts. If the result cannot be established, leave it locked. A manual recovery interface is still pending. Remove the mode binding to disable delivery independently of /pause.
+
+Before enabling a real channel, rehearse one separately approved post in an empty private channel and verify full text, media, links, credit and the recorded receipt. Repeat the identity and permission checks on the real destination. Require separate owner approval for that change. Never treat a successful rehearsal as consent to publish.

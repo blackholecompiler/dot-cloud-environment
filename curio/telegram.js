@@ -1,3 +1,4 @@
+import { mode, preview, confirm, outbox } from './publisher.js';
 import { trialReport, trialHour } from './trial.js';
 import { answer, labels, savedRatings } from './assistant.js';
 import { lead, link } from './sources.js';
@@ -115,7 +116,7 @@ async function discovery(db, message, raw) {
   const url = extract(message,raw);
   const title = raw.replace(/https?:\/\/\S+/gi,' ').replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069\s]+/g,' ')
     .trim().slice(0,480);
-  const notice = n => n ? '🔎 Queued for review. Publishing is off.' : 'Already in Curio.';
+  const notice = n => n ? '🔎 Queued for review. Nothing sent.' : 'Already in Curio.';
   if (url) return {statement:lead(db,'Telegram',title || new URL(url).hostname,url),notice};
   if (message.forward_origin && title) {
     // An internal key deduplicates a short forwarded excerpt. Never turn it into a link.
@@ -195,11 +196,18 @@ export async function webhook(request, env) {
   const plan = cb ? vote(db,cb,update.update_id) : await action(db,message,update.update_id);
   const result = await once(db,update.update_id,plan.statement);
   if (!result) return empty();
+  if (cb && typeof cb.data==='string' && /^publish:[a-f0-9-]{36}$/.test(cb.data)) {
+    const text=await confirm(env,cb.data.slice(8));
+    return json({method:'answerCallbackQuery',callback_query_id:cb.id,text,show_alert:true});
+  }
   if (cb) return json({method:'answerCallbackQuery',callback_query_id:cb.id,
     text:await plan.notice(result.changed),show_alert:plan.alert === true});
-  const reply = plan.notice ? plan.notice(result.changed) :
-    plan.command === '/trial' ? await trialReport(db,env) :
-    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on');
+  const post=plan.command?.match(/^\/post_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
+  const reply = post ? await preview(env,Number(post[1]),Number(post[2])) :
+    plan.command==='/outbox' ? await outbox(env) :
+    plan.notice ? plan.notice(result.changed) :
+    plan.command === '/trial' ? await trialReport(db,env,mode(env)) :
+    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env));
   if (reply.method) {
     // The formatter chooses one media method. Never accept a destination
     // from a draft, link, incoming command or callback.
