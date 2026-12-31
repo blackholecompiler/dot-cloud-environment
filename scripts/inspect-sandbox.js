@@ -22,7 +22,7 @@ export function sandboxSettings(input) {
 export async function inspectSandbox(input,transport=fetch) {
   const settings=sandboxSettings(input);
   if (!settings) return 'invalid-configuration';
-  return inspectChannel(settings,transport);
+  return inspectChannel(settings,transport,true);
 }
 
 if (import.meta.main) {

@@ -4,18 +4,29 @@ const forbidden = [
   'can_edit_stories', 'can_delete_stories', 'can_send_welcome_messages'
 ];
 
-function postingOnly(member) {
-  if (member.status !== 'administrator' || member.can_post_messages !== true ||
-      member.can_manage_chat !== true || member.is_anonymous !== false ||
-      !forbidden.every(key => member[key] === false)) return false;
-  // Telegram implies manage_chat. can_be_edited describes the requesting
-  // bot's relation to this member, not an extra permission of the member.
-  return Object.entries(member).every(([key, value]) =>
-    !key.startsWith('can_') || key === 'can_manage_chat' || key === 'can_post_messages' ||
-    key === 'can_be_edited' || value === false);
+const optional = ['can_edit_messages','can_manage_direct_messages','can_pin_messages',
+  'can_manage_topics','can_manage_tags'];
+
+// Only fixed labels may leave setup. Never emit API-provided values or keys.
+function permissionIssues(member) {
+  if (member.status !== 'administrator') return ['not-administrator'];
+  const issues=[];
+  if (member.can_post_messages!==true) issues.push('posting-not-granted');
+  if (member.can_manage_chat!==true) issues.push('management-not-confirmed');
+  if (member.is_anonymous!==false) issues.push('visibility-not-confirmed');
+  for (const key of forbidden.concat(optional)) {
+    if (member[key]===true) issues.push('extra-'+key);
+    else if (member[key]!==false && (forbidden.includes(key) || Object.hasOwn(member,key)))
+      issues.push('unconfirmed-'+key);
+  }
+  // can_be_edited describes the requesting bot's relationship to this member.
+  const known = new Set([...forbidden,...optional,'can_manage_chat','can_post_messages','can_be_edited']);
+  if (Object.keys(member).some(key=>key.startsWith('can_') && !known.has(key) && member[key]!==false))
+    issues.push('unrecognized-right');
+  return issues;
 }
 
-export async function inspectChannel(env, transport = fetch) {
+export async function inspectChannel(env, transport = fetch, diagnostics = false) {
   const { PUBLISHER_TOKEN: token, PUBLISHER_BOT_ID: bot, PUBLISHER_CHANNEL_ID: channel,
           PUBLISHER_CHANNEL_TITLE: title } = env;
   if (typeof bot !== 'string' || !/^[1-9]\d{0,15}$/.test(bot) || !Number.isSafeInteger(Number(bot)) ||
@@ -52,7 +63,8 @@ export async function inspectChannel(env, transport = fetch) {
       return 'channel-mismatch';
     const member = await read('getChatMember', { chat_id: channel, user_id: Number(bot) });
     if (!matches(member.user)) return 'bot-mismatch';
-    if (!postingOnly(member)) return 'check-permissions';
+    const issues=permissionIssues(member);
+    if (issues.length) return diagnostics ? 'check-permissions '+issues.join(' ') : 'check-permissions';
     return 'permissions-match';
   } catch {
     return 'verification-unavailable';

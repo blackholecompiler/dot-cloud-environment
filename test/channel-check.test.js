@@ -123,3 +123,10 @@ test('sandbox accepts only an exact private post link and performs no writes',as
     if(expected==='permissions-match') assert.deepEqual(methods,['getMe','getWebhookInfo','getChat','getChatMember']);
   }
 });
+
+test('diagnostic output identifies missing fields and extra rights without arbitrary API data',async()=>{
+  const results=[bot,{url:''},chat,{...admin,can_edit_messages:true,
+    can_send_welcome_messages:undefined,can_private_field:true,custom_title:'private'}];
+  const status=await inspectChannel(env,async()=>Response.json({ok:true,result:results.shift()}),true);
+  assert.equal(status,'check-permissions unconfirmed-can_send_welcome_messages extra-can_edit_messages unrecognized-right');
+});
