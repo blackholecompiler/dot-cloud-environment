@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inspectChannel } from '../scripts/check-channel.js';
+
+const env = { PUBLISHER_TOKEN: '42:synthetic', PUBLISHER_BOT_ID: '42',
+  PUBLISHER_CHANNEL_ID: '-100123', PUBLISHER_CHANNEL_TITLE: 'Fictional test channel' };
+const bot = { id: 42, is_bot: true };
+const chat = { id: -100123, title: env.PUBLISHER_CHANNEL_TITLE, type: 'channel' };
+const admin = {
+  status: 'administrator', user: bot, can_post_messages: true, can_manage_chat: true,
+  can_be_edited: false, is_anonymous: false, can_edit_messages: false,
+  can_delete_messages: false, can_manage_video_chats: false, can_restrict_members: false,
+  can_promote_members: false, can_change_info: false, can_invite_users: false,
+  can_post_stories: false, can_edit_stories: false, can_delete_stories: false,
+  can_send_welcome_messages: false
+};
+
+async function check({ me = bot, target = chat, member = admin, config = env } = {}) {
+  const calls = [];
+  const status = await inspectChannel(config, async (url, opts) => {
+    calls.push([url, opts.method, opts.redirect, JSON.parse(opts.body)]);
+    return Response.json({ ok: true, result: [me, target, member][calls.length - 1] });
+  });
+  return { status, calls };
+}
+
+test('permission check reads only the pinned bot and channel with redirects disabled', async () => {
+  const base = 'https://api.telegram.org/bot42:synthetic/';
+  const result = await check();
+  assert.equal(result.status, 'permissions-match');
+  assert.deepEqual(result.calls, [
+    [base+'getMe', 'POST', 'error', {}],
+    [base+'getChat', 'POST', 'error', { chat_id: '-100123' }],
+    [base+'getChatMember', 'POST', 'error', { chat_id: '-100123', user_id: 42 }]
+  ]);
+});
+
+test('reject invalid private configuration before contacting Telegram', async () => {
+  for (const patch of [
+    { PUBLISHER_TOKEN: undefined }, { PUBLISHER_TOKEN: '42:bad/sendMessage' },
+    { PUBLISHER_BOT_ID: '43' }, { PUBLISHER_CHANNEL_ID: '@alias' },
+    { PUBLISHER_CHANNEL_ID: '1' }, { PUBLISHER_CHANNEL_ID: '-9999999999999999' },
+    { PUBLISHER_CHANNEL_TITLE: ' ' }
+  ]) assert.deepEqual(await check({ config: { ...env, ...patch } }),
+    { status: 'invalid-configuration', calls: [] });
+});
+
+test('stop at the first identity or channel mismatch', async () => {
+  for (const me of [{ ...bot, id: 43 }, { ...bot, is_bot: false }]) {
+    const result = await check({ me });
+    assert.equal(result.status, 'bot-mismatch');
+    assert.equal(result.calls.length, 1);
+  }
+  for (const patch of [{ id: -100124 }, { title: 'Other' }, { type: 'supergroup' }]) {
+    const result = await check({ target: { ...chat, ...patch } });
+    assert.equal(result.status, 'channel-mismatch');
+    assert.equal(result.calls.length, 2);
+  }
+  assert.equal((await check({ member: { ...admin, user: { ...bot, id: 43 } } })).status, 'bot-mismatch');
+});
+
+test('reject missing, broader and unrecognized administrator permissions', async () => {
+  for (const patch of [
+    { status: 'creator' }, { status: 'member' }, { can_post_messages: false },
+    { can_manage_chat: undefined }, { can_invite_users: undefined }, { is_anonymous: true },
+    { can_edit_messages: true }, { can_manage_direct_messages: true },
+    { can_delete_messages: true }, { can_promote_members: true },
+    { can_post_stories: true }, { can_send_welcome_messages: true }, { can_future: true }
+  ]) assert.equal((await check({ member: { ...admin, ...patch } })).status, 'check-permissions');
+});
+
+test('API failures produce a constant result without leaking secrets or retrying', async () => {
+  for (const reply of [
+    () => { throw Error(env.PUBLISHER_TOKEN); },
+    () => new Response('bad json'), () => new Response('', { status: 429 }),
+    () => Response.json({ ok: false, description: env.PUBLISHER_TOKEN })
+  ]) {
+    let calls = 0;
+    assert.equal(await inspectChannel(env, async () => { calls++; return reply(); }),
+      'verification-unavailable');
+    assert.equal(calls, 1);
+  }
+});
