@@ -28,6 +28,12 @@ Run `node scripts/check-channel.js` with Node 24.2+ in that environment. No pack
 
 The result covers one channel. Review the bot's other memberships separately. Remove test privileges when finished. Do not infer publication approval from a successful check.
 
+## One-time sandbox check
+
+Use a private sandbox only. Put four lines in the temporary Actions secret `CURIO_SANDBOX_CHECK`. Use the intended bot @username, exact channel title, [private message link](https://core.telegram.org/api/links#message-links) copied from that channel, and the publisher token. An invite link cannot identify a post. The script derives the [Bot API channel ID](https://core.telegram.org/api/bots/ids) locally. It never follows the link or prints IDs or tokens.
+
+After the owner authorizes the check, point `setup/curio-sandbox-check` at the reviewed commit. Only the four read methods above are permitted. No database or Cloudflare credentials are needed. A public username on the channel blocks the check. Remove the temporary secret after the attempt. A pass never enables delivery. For deployment, pin the numeric IDs independently as described above.
+
 ## Proposed private rehearsal
 
 This branch is disabled by default. Keep the existing private webhook and owner bindings. Only after owner approval, apply [0007](../curio/migrations/0007_publications.sql) to the desk after 0006 and release the reviewed code. No scheduled task or editorial browser can approve delivery. Keep production and rehearsal data separate. Delivery locks are global within a database, including across destination changes.

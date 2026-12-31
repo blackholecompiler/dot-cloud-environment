@@ -40,10 +40,14 @@ export async function inspectChannel(env, transport = fetch) {
   const matches = user => user?.is_bot === true && user.id === Number(bot);
   // Never include errors, request paths, identifiers or API responses in output.
   try {
-    if (!matches(await read('getMe', {}))) return 'bot-mismatch';
+    const me=await read('getMe', {});
+    if (!matches(me) || (env.PUBLISHER_BOT_USERNAME &&
+        me.username?.toLowerCase()!==env.PUBLISHER_BOT_USERNAME.toLowerCase())) return 'bot-mismatch';
     // The publisher must never simultaneously serve an incoming bot integration.
     if ((await read('getWebhookInfo', {})).url !== '') return 'webhook-attached';
     const chat = await read('getChat', { chat_id: channel });
+    if (env.REQUIRE_PRIVATE_CHANNEL === true && (chat.username || chat.active_usernames?.length))
+      return 'expected-private-channel';
     if (chat.type !== 'channel' || chat.id !== Number(channel) || chat.title !== title)
       return 'channel-mismatch';
     const member = await read('getChatMember', { chat_id: channel, user_id: Number(bot) });
