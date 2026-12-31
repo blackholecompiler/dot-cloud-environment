@@ -253,7 +253,7 @@ export async function webhook(request, env) {
     plan.command==='/checkpublisher' ? ((mode(env)==='manual' || env.rehearsal) && env.REQUIRE_PRIVATE_CHANNEL===true
       ? 'Private channel · '+await inspectChannel(env)+' · No post sent.'
       : 'Private rehearsal is off. Check /outbox.') :
-    plan.notice ? plan.notice(result.changed) :
+    plan.notice ? await plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env,mode(env)) :
     await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env));
   if (reply.method) {
