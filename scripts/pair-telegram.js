@@ -11,7 +11,9 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   const values = (env.CURIO_BOT_SETUP || '').trim().split(/\s+/);
   const token = values.find(v=>/^[1-9]\d{4,15}:[A-Za-z0-9_-]{30,100}$/.test(v));
   const code = values.find(v=>/^curio_[a-f0-9]{24}$/.test(v));
-  check(values.length===2 && code && token,'Check the two setup fields.');
+  // A named replacement can never enroll a new owner.
+  const replacement = values.find(v=>/^@[a-zA-Z0-9_]{2,29}bot$/i.test(v));
+  check(values.length===2 && (code || replacement) && token,'Check the two setup fields.');
   const account = env.CLOUDFLARE_ACCOUNT_ID;
   check(/^[0-9a-f]{32}$/i.test(account) && env.CURIO_DEPLOY_TOKEN,'Missing deployment settings.');
   const cf = 'https://api.cloudflare.com/client/v4/accounts/' + account + '/workers/scripts/curio-desk/secrets';
@@ -45,6 +47,10 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   const tg = (method,data={})=>api(base+method,'POST',data,method);
   const bot = await tg('getMe');
   check(bot?.is_bot && String(bot.id)===token.split(':')[0],'Bot identity mismatch.');
+  if (replacement) {
+    check(typeof bot.username==='string' && '@'+bot.username.toLowerCase()===replacement.toLowerCase(),
+      'Replacement bot username mismatch.');
+  }
   async function pending() {
     let hook = await tg('getWebhookInfo');
     check(hook?.url==='','An existing webhook is configured. No replacement allowed.');
@@ -58,6 +64,15 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
       throw new Stop('Private messages are excluded by the current Telegram subscription. No changes made.');
     }
     check(Array.isArray(updates),'Invalid Telegram update list.');
+    if (replacement) {
+      // Only a new, unused bot. Never select an owner from its pending messages.
+      check(updates.length===hook.pending_update_count && updates.every(({message:m})=>
+        m?.chat?.type==='private' && m.from?.is_bot===false && m.chat.id===m.from.id &&
+        !m.forward_origin && !m.via_bot && !m.sender_chat && !m.business_connection_id &&
+        !m.is_automatic_forward && m.text==='/start'),
+        'Unexpected pending updates on the replacement bot. Nothing discarded.');
+      return;
+    }
     if (updates.length!==1 || hook.pending_update_count!==1) {
       const match = updates.filter(u=>u.message?.text==='/start '+code);
       const last = updates.at(-1)?.message;
@@ -81,29 +96,43 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
   }
   console.log('Token verified. Inspecting the existing webhook and pending queue.');
   const pair = await pending();
-  console.log('Private pairing proof verified. Checking Worker configuration.');
+  console.log('Queue verified. Checking Worker configuration.');
   const prior = await api(cf,'GET',null,'Read Worker secret names',true);
-  check(Array.isArray(prior) && !prior.some(s=>s.name==='TG_OWNER_ID'||s.name==='TG_WEBHOOK_SECRET'),
-    'Existing Telegram settings detected. Refusing to overwrite.');
+  check(Array.isArray(prior),'Invalid Worker binding list.');
   const credential = randomBytes(32).toString('hex');
   const secret = (name,text)=>({type:'secret_text',name,text});
-  const secrets = {
-    TG_OWNER_ID:secret('TG_OWNER_ID',pair.owner),
-    TG_WEBHOOK_SECRET:secret('TG_WEBHOOK_SECRET',credential)
-  };
-  await api(cf+'-bulk','PATCH',{secrets},'Set private Worker bindings',true);
-  console.log('Private bindings created. Checking Worker readiness.');
+  if (replacement) {
+    check(['TG_OWNER_ID','TG_WEBHOOK_SECRET'].every(name=>
+      prior.some(s=>s.name===name && s.type==='secret_text')),
+      'Replacement requires an existing owner and webhook.');
+    const before = await request(endpoint,{method:'GET'},'Existing desk');
+    check(before.status===405,'Existing desk is not configured.');
+    await api(cf,'PUT',secret('TG_WEBHOOK_SECRET',credential),'Rotate webhook secret',true);
+  } else {
+    check(!prior.some(s=>s.name==='TG_OWNER_ID'||s.name==='TG_WEBHOOK_SECRET'),
+      'Existing Telegram settings detected. Refusing to overwrite.');
+    const secrets = {
+      TG_OWNER_ID:secret('TG_OWNER_ID',pair.owner),
+      TG_WEBHOOK_SECRET:secret('TG_WEBHOOK_SECRET',credential)
+    };
+    await api(cf+'-bulk','PATCH',{secrets},'Set private Worker bindings',true);
+  }
+  console.log('Checking Worker readiness.');
   let ready = false;
   for (let n=0;n<12;n++) {
-    // When enabled the webhook rejects GET before authentication. No bot material is sent here.
-    const probe = await request(endpoint,{method:'GET'},'Worker readiness');
-    if (probe.status===405) {ready=true;break;}
+    // An empty update fails validation before D1. A stale secret would give
+    // 403 instead, so a 405 GET alone cannot confirm a replacement.
+    const probe = await request(endpoint,replacement ? {
+      method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Bot-Api-Secret-Token':credential},
+      body:'{}'
+    } : {method:'GET'},'Worker readiness');
+    if (probe.status===(replacement ? 400 : 405)) {ready=true;break;}
     await wait(2500);
   }
   check(ready,'Worker bindings not yet verified. Registration stopped.');
   const latest = await pending();
-  check(latest.id===pair.id && latest.owner===pair.owner,'Pairing changed. Registration stopped.');
-  console.log('Pairing rechecked. Registering the webhook once.');
+  if (!replacement) check(latest.id===pair.id && latest.owner===pair.owner,'Pairing changed. Registration stopped.');
+  console.log('Queue rechecked. Registering the webhook once.');
   const result = await tg('setWebhook',{url:endpoint,allowed_updates:allowed,max_connections:1,
     drop_pending_updates:false,secret_token:credential});
   check(result===true,'Registration result uncertain. Check webhook status.');
@@ -122,7 +151,7 @@ export async function connect(env, send = fetch, wait = ms => new Promise(resolv
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     await connect(process.env);
-    console.log('Private webhook verified. Telegram has no pending updates. Confirm the reply in the private chat.');
+    console.log('Private webhook verified. Telegram has no pending updates. Confirm /status in the private chat.');
   } catch (error) {
     // Transport errors can contain the token-bearing URL. Never print raw exceptions.
     console.error(error instanceof Stop ? error.message : 'Unexpected setup failure. Inspect state before retrying.');

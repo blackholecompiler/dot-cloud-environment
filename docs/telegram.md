@@ -44,6 +44,15 @@ Use a disposable bot reserved for this experiment, with no channel permissions, 
 - Remove the temporary setup secret after the attempt. Verify the bot reply privately. In case of failure inspect the reported stage before any retry. The job can leave the two bindings configured if registration fails. It refuses to overwrite an existing setup. The status check cannot detect an idle polling consumer or prove receipt of a reply.
 - Use synthetic content for a trial with a previously shared credential. Replace that credential before private data or broader privileges are involved.
 
+## Move the existing desk to a new private bot
+
+Only use this mode with an already configured desk and an unused private bot. Keep the old bot out of channels. Rotate any previously exposed bot token via BotFather. The switch leaves the existing owner and database intact. Use the same Telegram account to open the new bot. A Start button is fine. Wait until setup finishes before sending other commands.
+
+1. In the temporary Actions secret `CURIO_BOT_SETUP`, put the expected new @username on the first line and the new private bot token on the second. Never include a publisher token. Remove the setup secret after the attempt.
+2. Use the same reviewed setup branch as above. The job compares the username and bot ID, refuses an existing webhook or pending messages other than direct /start, and checks for both existing desk bindings. It never uses the new queue to select an owner.
+3. The job changes only the desk's webhook secret. It probes the desk with an empty invalid update to check the new secret before registering the new bot. It preserves pending updates. The previous webhook secret stops working, even if the previous bot still has the old URL registered. The job does not manage the old bot. Check its webhook separately before any reuse.
+4. If rotation succeeds but registration fails, the old connection can no longer reach the desk. Inspect the failed stage and webhook status before any retry. Do not remove the owner binding or clear D1. A successful registration still requires a private /status and /drafts check in the new chat. Old chat messages stay in the old chat.
+
 ## Verification
 
 The CI suite uses fabricated updates, intercepted outbound traffic and disposable D1. Before relying on the live bot, verify an owner command, a denied second account, a forwarded example, a test draft, changed and cleared ratings, pause and recovery. No part of this test requires channel access.
