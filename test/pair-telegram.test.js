@@ -18,23 +18,30 @@ function fake(options={}) {
     switch(method) {
       case 'getMe':
         if(options.fail) throw new Error(url);
-        return ok({id:123456,is_bot:true});
+        return ok({id:123456,is_bot:true,username:options.username ?? 'fixture_bot'});
       case 'getWebhookInfo':
         if(options.transient && inspections++===0) throw new Error(url);
         if(options.arriving && inspections++===0) return ok({url:'',pending_update_count:0});
         return ok({url:options.url || '',pending_update_count:options.pending ?? 1,...(webhook ?
           {...webhook,pending_update_count:0} : {})});
-      case 'getUpdates': return ok([{update_id:12,message}]);
-      case 'secrets': return Response.json({success:true,result:options.bound ? [{name:'TG_OWNER_ID'}] : []});
+      case 'getUpdates': return ok(options.updates ?? [{update_id:12,message}]);
+      case 'secrets':
+        if (init.method==='PUT') {
+          if (options.rotationFailure) throw Error(url);
+          return Response.json({success:true,result:{}});
+        }
+        return Response.json({success:true,result:options.prior ?? (options.bound ? [{name:'TG_OWNER_ID'}] : [])});
       case 'secrets-bulk':return Response.json({success:true,result:{}});
-      case 'telegram':return new Response(null,{status:options.notReady ? 404 : 405});
+      case 'telegram':
+        if (init.method==='POST') return new Response(null,{status:options.stale ? 403 : 400});
+        return new Response(null,{status:options.notReady ? 404 : 405});
       case 'setWebhook':
         if(options.uncertain) throw new Error(url);
         webhook=data;return ok(true);
       default:throw Error('Unexpected request');
     }
   };
-  return {calls,run:()=>connect(env,send,async()=>{})};
+  return {calls,run:()=>connect(options.env ?? env,send,async()=>{})};
 }
 
 test('one private pairing sets only two Worker secrets and preserves the pending start',async()=>{
@@ -97,4 +104,55 @@ test('refresh an empty snapshot if the pairing command arrives during inspection
   await run();
   assert.equal(calls.find(r=>r.method==='getUpdates').data.timeout,5);
   assert.equal(calls.filter(r=>r.method==='setWebhook').length,1);
+});
+
+const replace = {
+  env:{...env,CURIO_BOT_SETUP:'@fixture_bot\n'+token},
+  prior:['TG_OWNER_ID','TG_WEBHOOK_SECRET'].map(name=>({name,type:'secret_text'})),
+  pending:0,updates:[]
+};
+
+test('switch a fresh bot without changing the owner or discarding a private Start',async()=>{
+  for (const queue of [{},{pending:1,updates:undefined,message:{text:'/start'}}]) {
+    const {calls,run}=fake({...replace,...queue});
+    await run();
+    const writes=calls.filter(r=>r.init.method==='PUT'||r.init.method==='PATCH');
+    assert.equal(writes.length,1);
+    const [write]=writes;
+    assert.equal(write.method,'secrets');
+    assert.equal(write.data.name,'TG_WEBHOOK_SECRET');
+    assert.match(write.data.text,/^[a-f0-9]{64}$/);
+    const probe=calls.find(r=>r.method==='telegram'&&r.init.method==='POST');
+    assert.deepEqual(probe.data,{});
+    assert.equal(probe.init.headers['X-Telegram-Bot-Api-Secret-Token'],write.data.text);
+    const hooks=calls.filter(r=>r.method==='setWebhook');
+    assert.equal(hooks.length,1);
+    assert.equal(hooks[0].data.secret_token,write.data.text);
+    assert.equal(hooks[0].data.drop_pending_updates,false);
+    assert.equal(hooks[0].data.url,probe.url);
+    assert.ok(calls.indexOf(probe)<calls.indexOf(hooks[0]));
+    assert.ok(!JSON.stringify(calls).includes('TG_OWNER_ID'));
+    assert.ok(calls.every(r=>r.init.redirect==='manual' &&
+      (new URL(r.url).hostname==='api.telegram.org'||!JSON.stringify(r).includes(token))));
+    assert.ok(calls.filter(r=>r.method==='getUpdates').every(r=>!('offset' in r.data)));
+  }
+});
+
+test('reject a wrong bot, active hook, unrelated queue or missing desk before rotation',async()=>{
+  for (const patch of [{username:'another_bot'},{url:'https://existing.example/'},
+    {pending:1,updates:undefined,message:{text:'/pause'}},{pending:2},
+    {prior:[]},{prior:replace.prior.slice(1)},{notReady:true}]) {
+    const {calls,run}=fake({...replace,...patch});
+    await assert.rejects(run);
+    assert.ok(!calls.some(r=>['PUT','PATCH'].includes(r.init.method)||r.method==='setWebhook'));
+  }
+});
+
+test('stop on uncertain rotation or a stale binding without registering the new bot',async()=>{
+  for (const patch of [{rotationFailure:true},{stale:true}]) {
+    const {calls,run}=fake({...replace,...patch});
+    await assert.rejects(run);
+    assert.equal(calls.filter(r=>r.init.method==='PUT').length,1);
+    assert.ok(!calls.some(r=>r.method==='setWebhook'));
+  }
 });
