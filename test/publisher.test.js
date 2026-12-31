@@ -114,7 +114,7 @@ test('two approvals of one draft send once and never leak private controls',asyn
   assert.equal(results.filter(s=>s.includes('Published')).length,1);
   assert.equal(sent.length,1);
   const p=sent[0];
-  assert.equal(p.redirect,'error');
+  assert.equal(p.redirect,'manual');
   assert.equal(p.url,'https://api.telegram.org/bot42:synthetic/sendMessage');
   assert.equal(p.body.chat_id,env.PUBLISHER_CHANNEL_ID);
   assert.equal(p.body.text,body.replaceAll('**',''));
@@ -198,6 +198,7 @@ test('uncertain, mismatched and rejected results cannot trigger a duplicate or f
   for(const [status,reply] of [
     ['unknown',()=>{throw Error('test timeout');}],
     ['unknown',()=>new Response('gateway',{status:502})],
+    ['unknown',()=>Response.redirect('https://unrelated.example/',307)],
     ['unknown',()=>Response.json({ok:true,result:{chat:{...chat,id:-999},message_id:4}})],
     ['rejected',()=>Response.json({ok:false,error_code:400},{status:400})]
   ]) {
@@ -267,4 +268,18 @@ test('private webhook through real Worker and D1 approves exactly one intercepte
   assert.equal(sent[0].body.chat_id,env.PUBLISHER_CHANNEL_ID);
   assert.equal(sent[0].body.text,card.text);
   assert.match((await send(6,msg('/outbox'))).text,/sent · message 70/);
+});
+
+test('cloud runtime never follows redirects on publisher credentials',async t=>{
+  const hosts=[];
+  const intercepted=async req=>{
+    hosts.push(new URL(req.url).hostname);
+    return Response.redirect('https://unrelated.example/',307);
+  };
+  const {seed,send,msg,tap}=await desk(t,manual,intercepted);
+  await seed();
+  const p=await send(1,msg('/post_1_1'));
+  const action=p.reply_markup.inline_keyboard.at(-1)[0].callback_data;
+  assert.match((await send(2,tap(action))).text,/verification-unavailable/);
+  assert.deepEqual(hosts,['api.telegram.org']);
 });

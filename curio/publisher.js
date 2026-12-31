@@ -105,10 +105,11 @@ async function deliver(env,post,transport) {
   const {method,...body}=post;
   try {
     const response = await transport('https://api.telegram.org/bot'+env.PUBLISHER_TOKEN+'/'+method,{
-      method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+      method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({...body,chat_id:env.PUBLISHER_CHANNEL_ID})
     });
+    if (response.status>=300 && response.status<400) return {status:'unknown'};
     const data = await response.json();
     if (response.status>=400 && response.status<500 && data?.ok===false &&
         data.error_code===response.status) return {status:'rejected'};

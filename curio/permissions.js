@@ -29,7 +29,7 @@ export async function inspectChannel(env, transport = fetch) {
   async function read(method, body) {
     const response = await transport('https://api.telegram.org/bot' + token + '/' + method, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(8000)
+      body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) throw Error();
     const data = await response.json();

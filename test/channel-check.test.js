@@ -29,10 +29,10 @@ test('permission check reads only the pinned bot and channel with redirects disa
   const result = await check();
   assert.equal(result.status, 'permissions-match');
   assert.deepEqual(result.calls, [
-    [base+'getMe', 'POST', 'error', {}],
-    [base+'getWebhookInfo', 'POST', 'error', {}],
-    [base+'getChat', 'POST', 'error', { chat_id: '-100123' }],
-    [base+'getChatMember', 'POST', 'error', { chat_id: '-100123', user_id: 42 }]
+    [base+'getMe', 'POST', 'manual', {}],
+    [base+'getWebhookInfo', 'POST', 'manual', {}],
+    [base+'getChat', 'POST', 'manual', { chat_id: '-100123' }],
+    [base+'getChatMember', 'POST', 'manual', { chat_id: '-100123', user_id: 42 }]
   ]);
 });
 
