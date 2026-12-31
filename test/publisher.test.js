@@ -357,3 +357,43 @@ test('ambiguous automatic sends stop future delivery until reconciled',async t=>
   assert.match(await run(cfg,transport,noon+3600),/blocked/);
   assert.equal(sent.length,1);
 });
+
+test('private rehearsal is manual only and rechecks the channel on approval',async t=>{
+  const calls=[];
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  let visible=false;
+  const target={...chat,id:-1000000012345};
+  const {seed,send,msg,tap,tick}=await desk(t,cfg,async req=>{
+    const method=req.url.split('/').pop();
+    calls.push(method);
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},
+      getChat:visible ? {...target,username:'public'} : target,getChatMember:admin,
+      sendMessage:{chat:target,message_id:7}};
+    if(method==='sendMessage') assert.equal((await req.json()).chat_id,String(target.id));
+    return Response.json({ok:true,result:data[method]});
+  });
+  await seed();
+  await tick(noon*1000,publisherCron);
+  assert.match((await send(1,msg('/outbox'))).text,/manual/);
+  const a=(await send(2,msg('/post_1_1'))).reply_markup.inline_keyboard.at(-1)[0];
+  assert.ok(a.text.includes(String(target.id)));
+  assert.deepEqual(calls,[]);
+  assert.match((await send(3,msg('/checkpublisher'))).text,/permissions-match/);
+  assert.deepEqual(calls,['getMe','getWebhookInfo','getChat','getChatMember']);
+  visible=true;
+  assert.match((await send(4,tap(a.callback_data))).text,/expected-private-channel/);
+  assert.ok(!calls.includes('sendMessage'));
+  visible=false;
+  assert.match((await send(5,tap(a.callback_data))).text,/Published/);
+  assert.equal(calls.filter(x=>x==='sendMessage').length,1);
+});
+
+test('mixed or invalid rehearsal bindings disable both modes',async()=>{
+  const {publisherBindings}=await import('../curio/permissions.js');
+  const config={CURIO_MANUAL_SANDBOX:'@fictional_bot|Demo|https://t.me/c/12345/1|42:'+'a'.repeat(32)};
+  assert.equal(mode(publisherBindings(config)),'manual');
+  for(const other of [{PUBLISH_MODE:'automatic'},{PUBLISHER_TOKEN:'other'},{PUBLISH_FROM_UTC:'x'},
+    {CURIO_TRIAL_UTC:'trial'},{CURIO_MANUAL_SANDBOX:'invalid'},{CURIO_MANUAL_SANDBOX:''}])
+    assert.equal(mode(publisherBindings({...config,...other})),'off');
+});

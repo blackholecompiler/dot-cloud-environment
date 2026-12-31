@@ -1,3 +1,4 @@
+import { inspectChannel } from './permissions.js';
 import { mode, preview, confirm, outbox } from './publisher.js';
 import { trialReport, trialHour } from './trial.js';
 import { answer, labels, savedRatings } from './assistant.js';
@@ -205,6 +206,9 @@ export async function webhook(request, env) {
   const post=plan.command?.match(/^\/post_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
   const reply = post ? await preview(env,Number(post[1]),Number(post[2])) :
     plan.command==='/outbox' ? await outbox(env) :
+    plan.command==='/checkpublisher' ? (mode(env)==='manual' && env.REQUIRE_PRIVATE_CHANNEL===true
+      ? 'Private channel · '+await inspectChannel(env)+' · No post sent.'
+      : 'Private rehearsal is off. Check /outbox.') :
     plan.notice ? plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env,mode(env)) :
     await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env));

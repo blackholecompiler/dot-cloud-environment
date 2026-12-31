@@ -70,3 +70,32 @@ export async function inspectChannel(env, transport = fetch, diagnostics = false
     return 'verification-unavailable';
   }
 }
+
+export function sandboxSettings(input) {
+  if (typeof input!=='string') return null;
+  const lines=input.trim().split(/\r?\n/).map(s=>s.trim());
+  if (lines.length!==4) return null;
+  const [name,title,link,token]=lines;
+  const match=link.match(/^https:\/\/t\.me\/c\/([1-9]\d{0,11})\/[1-9]\d{0,10}$/);
+  if (!match || !/^@[a-z0-9_]{2,29}bot$/i.test(name) ||
+      !title || title.length>60 || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(title) ||
+      !/^[1-9]\d{0,15}:[A-Za-z0-9_-]{30,100}$/.test(token)) return null;
+  // Telegram's private post links contain the MTProto channel ID.
+  return {
+    REQUIRE_PRIVATE_CHANNEL:true, PUBLISHER_BOT_USERNAME:name.slice(1), PUBLISHER_BOT_ID:token.split(':')[0],
+    PUBLISHER_CHANNEL_ID:String(-1000000000000-Number(match[1])),
+    PUBLISHER_CHANNEL_TITLE:title, PUBLISHER_TOKEN:token
+  };
+}
+
+// A single private rehearsal secret can only enable manual delivery.
+// Mixed settings fail closed, including for scheduled and browser requests.
+export function publisherBindings(env) {
+  if (env.CURIO_MANUAL_SANDBOX === undefined) return env;
+  const raw=env.CURIO_MANUAL_SANDBOX;
+  const settings=typeof raw==='string' && sandboxSettings(raw.includes('\n') ? raw : raw.replaceAll('|','\n'));
+  if (!settings || env.PUBLISH_MODE !== undefined || env.PUBLISH_FROM_UTC !== undefined ||
+      env.CURIO_TRIAL_UTC || Object.keys(env).some(k=>k.startsWith('PUBLISHER_')))
+    return {...env,PUBLISH_MODE:'off'};
+  return {...env,...settings,PUBLISH_MODE:'manual'};
+}
