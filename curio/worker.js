@@ -1,3 +1,4 @@
+import { publishNext, publisherCron } from './publisher.js';
 import { readRank } from './selection.js';
 import { collectSlot, trialHour, windowStart } from './trial.js';
 import { webhook } from './telegram.js';
@@ -194,6 +195,10 @@ export default {
     catch { return reply(503, 'Curio is temporarily unavailable. Check your saved decisions before trying again.'); }
   },
   async scheduled(event, env) {
+    if (event.cron===publisherCron) {
+      await publishNext(env,event);
+      return;
+    }
     if (env.CURIO_TRIAL_UTC) return collectSlot(env,event.scheduledTime);
     if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);
   }

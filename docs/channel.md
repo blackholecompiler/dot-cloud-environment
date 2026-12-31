@@ -1,6 +1,6 @@
 # Channel preparation
 
-The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed manual publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
+The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
 
 ## Rehearse privately first
 
@@ -35,9 +35,18 @@ This branch is disabled by default. Keep the existing private webhook and owner 
 - With no `PUBLISH_MODE`, publishing stays off. Set `PUBLISH_MODE` to `preview` for owner-only rendering with no publisher credential. Open /today and choose a numbered /post command. This shows the full public copy and links in private. There is no publish button in preview mode.
 - For a separately authorized private test, set the four private bindings above as Worker secrets for the dedicated publisher. Independently confirm the destination and check the publisher's previous webhook, especially after repurposing a bot. Keep its credentials away from the editor, logs and public repository. Set the private Worker binding `PUBLISH_MODE` to `manual` last. The limited collection trial binding disables this mode.
 - In the owner's private desk open /today, then /post_ID_VERSION. Only a current shortlisted revision can produce a card. Check the destination title and numeric ID on the button, the full draft, sources and media rights. Tap Publish only if the exact post and destination are approved. Ignore the card to let it expire within ten minutes. /pause stops new sends and invalidates cards across /resume. A request already handed to Telegram cannot be recalled.
-- A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of six successful sends in a Moscow day. No night catch-up job runs.
+- A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of 12 successful sends in a Moscow day. No night catch-up job runs.
 - The [Telegram payload](https://core.telegram.org/bots/api#sendmessage) uses a bold headline and Russian source buttons. Checked image, video and audio URLs carry the full caption and credit. Shorten a caption over 1024 characters before another review. No silent truncation or second post. Telegram fetches remote files at delivery, so their contents may change. Check stable public URLs and reuse terms before approval.
 - Open /outbox if a confirmation disappears. It shows the last eight attempts. A successful response must contain the pinned channel ID and a positive message ID. Only the private callback contains delivery status. A failed callback never retries the post.
+
+## Automatic operation
+
+Automatic mode requires independent launch authorization with the intended destination, frequency and content scope. A private rehearsal does not enable this. The ordinary release and CI credentials do not activate posting.
+
+1. Prepare the same verified publisher and destination bindings as in manual mode. Use a fresh `PUBLISH_FROM_UTC` secret in UTC with whole seconds, for example `2030-01-02T06:00:00Z`. Drafts reviewed before this cutoff are excluded. Set `PUBLISH_MODE` to `automatic` only with approval. Do not combine with the collection trial binding.
+2. Configure the dedicated Cloudflare cron `*/5 6-20 * * *` only for an authorized rollout. This is a Worker check every five minutes during Moscow daytime. It never invokes Dot. The existing release job clears schedules outside the old trial window. Recheck triggers after every release.
+3. The timer considers all current-day verified drafts, including those outside /today’s six highlights. At most one story can be sent per check. Pick the strongest available score of 80 or above, 90 from 22:00. Respect expiry, media deductions, current feedback and the same atomic locks, cap and spacing as manual mode. No minimum volume. Reviews remain optional. Watch /outbox for delivery outcomes and /pause to stop new dispatches.
+4. Only the scheduled handler can initiate automatic delivery. In this mode a preview has no Publish button. A browser write alone never sends immediately, but the next timer can choose the saved draft. Keep research access scoped to the intended editor. Protect media URLs and check sources and permissions before assigning a verified score.
 
 ## Handling failures
 

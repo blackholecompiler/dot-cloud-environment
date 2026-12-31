@@ -66,7 +66,7 @@ const help = [
   '/profile — interests and recent ratings',
   '/watch 7d Local models — add an interest',
   '/interests — manage your list',
-  '/pause and /resume — pause or resume collection and review'
+  '/pause and /resume — pause or resume collection, review and delivery'
 ].join('\n');
 
 async function missed(db, page) {
@@ -178,7 +178,7 @@ async function status(db, collect, mode) {
   const last = await db.prepare('SELECT max(created) AS stamp FROM submissions').first();
   const issues = await db.prepare("SELECT count(*) AS n FROM sources WHERE state!='ok'").first();
   return [
-    (await paused(db)) ? '⏸ Review paused' : 'Review enabled',
+    (await paused(db)) ? '⏸ Review and delivery paused' : 'Review enabled',
     'Collection setting · ' + (collect ? 'on' : 'off'),
     'Channel publishing is ' + mode + ' · /outbox',
     'Inbox · ' + (n.new || 0) + '   On hold · ' + (n.hold || 0),

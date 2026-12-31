@@ -74,7 +74,7 @@ Example of preview inside rank
 
 Allowed previews are JPEG or PNG up to 5,000,000 bytes, MP4 video up to 20,000,000 bytes and MP3 or M4A audio up to 20,000,000 bytes. Use image/jpeg, image/png, video/mp4, audio/mpeg or audio/mp4. Credit is a single line of up to 120 characters. When in doubt, keep a demo link and omit preview. Only an eligible preview earns the full media score for a matching visual or audio story.
 
-The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six strong candidates. Publishing remains off.
+The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six highlights. When automatic delivery is enabled separately, any verified qualifying draft can reach the channel without another review. The daily ceiling of 12 is never a quota. Hold uncertain items. Never invent a score or grant rights to fill a slot.
 
 ## Feedback
 

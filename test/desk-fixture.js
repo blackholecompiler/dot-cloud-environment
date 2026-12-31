@@ -28,5 +28,6 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();
   const request = (path, init = {}) => mf.dispatchFetch(host + path, {redirect:'manual', ...init});
-  return { origin: (await mf.ready).origin, db, request, approve, revoke, close: () => mf.dispose() };
+  const tick = async (time,cron) => (await mf.getWorker()).scheduled({scheduledTime:time,cron});
+  return { origin: (await mf.ready).origin, db, request, tick, approve, revoke, close: () => mf.dispose() };
 }

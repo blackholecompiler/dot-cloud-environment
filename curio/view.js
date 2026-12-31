@@ -32,7 +32,7 @@ function page(body, privateView = true) {
   .copy{white-space:pre-wrap}.notice{background:#d7f0df;border-radius:8px;padding:12px 16px}
   hr{border:0;border-top:1px solid #cdd8cd;margin:18px 0}button{margin-top:8px}
   @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}header small{width:100%}article,aside{padding:16px}nav a{padding:9px}}
-  </style></head><body><header><div><b>Curio</b><small>Editorial desk · Drafts only</small>
+  </style></head><body><header><div><b>Curio</b><small>Editorial desk</small>
   ${privateView ? '<a href="/">Desk</a><a href="/brief">Dot brief</a>' : ''}</div></header>
   <main>${body}</main></body></html>`;
 }
@@ -102,7 +102,9 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     (trialHour(env) !== null ? '<small>Timed collection active · automatic checks only</small>' : '<small>Collection off</small>'));
   const notice = q.has('added') ? (q.get('added') === '1' ? 'Added to inbox' : 'This link is already in Curio') :
     /^\d{1,2}$/.test(q.get('saved')) ? 'Decisions saved · ' + q.get('saved') : '';
-  const top = (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;
+  const delivery = env.PUBLISH_MODE==='automatic' ?
+    '<p class="notice">Automatic mode configured. Verified ranked drafts may reach the channel without another review.</p>' : '';
+  const top = delivery + (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;
   if (brief) {
     const hints = await context(db);
     const data = leads.results.map(({id,version,source,url,title,published,reason,event,headline,evidence,details,media}) =>

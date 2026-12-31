@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './desk-fixture.js';
-import { preview, confirm, outbox, mode } from '../curio/publisher.js';
+import { preview, confirm, outbox, mode, publishNext, publisherCron } from '../curio/publisher.js';
 
 const env = { PUBLISHER_TOKEN: '42:synthetic', PUBLISHER_BOT_ID: '42',
   PUBLISHER_CHANNEL_ID: '-100123', PUBLISHER_CHANNEL_TITLE: 'Fictional test channel' };
@@ -48,7 +48,7 @@ async function desk(t,bindings=manual,outbound=null) {
     const raw=await response.text();
     return raw ? JSON.parse(raw) : null;
   };
-  return {cfg:{...bindings,DB},seed,DB,send,msg,tap};
+  return {cfg:{...bindings,DB},seed,DB,send,msg,tap,tick:app.tick};
 }
 
 function api({onCheck,reply,permissions=admin}={}) {
@@ -145,13 +145,13 @@ test('off by one boundaries, daily cap and racing independent stories',async t=>
   const ticket=await card(cfg,next,noon+2699);
   assert.match(await confirm(cfg,ticket,transport,()=>noon+2699),/blocked/);
   assert.match(await confirm(cfg,ticket,transport,()=>noon+2700),/Published/);
-  for (let i=3;i<=7;i++) {
+  for (let i=3;i<=13;i++) {
     await seed(i);
     const at=noon+(i-1)*2700;
     const result=await confirm(cfg,await card(cfg,i,at),transport,()=>at);
-    assert.match(result,i===7 ? /blocked/ : /Published/);
+    assert.match(result,i===13 ? /blocked/ : /Published/);
   }
-  assert.equal(sent.length,6);
+  assert.equal(sent.length,12);
 });
 
 test('stale approvals fail after edits, destination changes, expiry, negative feedback and pause',async t=>{
@@ -282,4 +282,78 @@ test('cloud runtime never follows redirects on publisher credentials',async t=>{
   const action=p.reply_markup.inline_keyboard.at(-1)[0].callback_data;
   assert.match((await send(2,tap(action))).text,/verification-unavailable/);
   assert.deepEqual(hosts,['api.telegram.org']);
+});
+
+const auto={...manual,PUBLISH_MODE:'automatic',PUBLISH_FROM_UTC:'2026-03-01T05:30:00Z'};
+const event=at=>({cron:publisherCron,scheduledTime:at*1000});
+const run=(cfg,transport,at=noon)=>publishNext(cfg,event(at),transport,()=>at);
+
+test('automatic scheduler publishes from the full day while /today shows just six highlights',async t=>{
+  const {sent,transport}=api();
+  const intercepted=async req=>transport(req.url,{body:await req.text(),redirect:req.redirect});
+  const {cfg,seed,send,msg,tick,DB}=await desk(t,auto,intercepted);
+  for(let id=1;id<=13;id++) await seed(id);
+  const top=(await send(1,msg('/today'))).text;
+  assert.equal(top.match(/\/draft_\d+/g).length,6);
+  assert.match(top,/automatic/);
+  const p=await send(2,msg('/post_13_1'));
+  assert.doesNotMatch(JSON.stringify(p),/publish:/);
+  assert.equal(sent.length,0);
+  await tick(noon*1000,publisherCron);
+  assert.equal(sent.length,1);
+  assert.equal((await DB.prepare('SELECT lead_id FROM publications').first()).lead_id,13);
+  assert.match(await run(cfg,transport,noon+2699),/blocked/);
+  for(let i=1;i<=12;i++) {
+    const result=await run(cfg,transport,noon+i*2700);
+    assert.match(result,i===12 ? /blocked/ : /Published/);
+  }
+  assert.equal(sent.length,12);
+  assert.match((await send(3,msg('/outbox'))).text,/Up to 12 per day/);
+});
+
+test('manual, preview, disabled and trial modes never publish from a timer',async t=>{
+  const {cfg,seed}=await desk(t,auto);
+  await seed();
+  const fail=async()=>{throw Error('unexpected network')};
+  for (const patch of [{PUBLISH_MODE:'manual'},{PUBLISH_MODE:'preview'},{PUBLISH_MODE:'off'},
+    {PUBLISH_FROM_UTC:undefined},{PUBLISH_FROM_UTC:'invalid'},{CURIO_TRIAL_UTC:'any'}])
+    assert.match(await run({...cfg,...patch},fail),/disabled/);
+  assert.match(await run({...cfg,PUBLISH_FROM_UTC:'2026-03-01T09:10:00Z'},fail),/Outside/);
+  assert.match(await run({...cfg,PUBLISH_FROM_UTC:'2026-03-01T08:59:30Z'},fail),/No eligible/);
+  assert.match(await publishNext(cfg,event(noon-300),fail,clock),/Outside/);
+  assert.match(await publishNext(cfg,{...event(noon),cron:'* * * * *'},fail,clock),/disabled/);
+  assert.match(await confirm(cfg,'unused',fail,clock),/disabled/);
+});
+
+test('automatic selection honors quiet hours, freshness, score, pause and concurrent ticks',async t=>{
+  const {cfg,seed,DB}=await desk(t,auto);
+  const early=noon-10800;
+  await seed(1,{...rank,occurred:'2026-03-01T05:00:00Z'},null,body,early-600);
+  await seed(2,{...rank,wow:0});
+  await seed(3,{...rank,expires:'2026-03-01T08:59:00Z'});
+  await seed(4,{...rank,wow:3});
+  const {sent,transport}=api();
+  assert.match(await run(cfg,transport,early-1),/Outside/);
+  const pause=api({onCheck:()=>DB.prepare('UPDATE controls SET paused=1,changed=1').run()});
+  await run(cfg,pause.transport,early);
+  assert.equal(pause.sent.length,0);
+  assert.match(await run(cfg,transport),/blocked/);
+  await DB.prepare('UPDATE controls SET paused=0,changed=2').run();
+  const downvote=api({onCheck:()=>DB.prepare("INSERT INTO feedback(lead_id,version,dimension,rating,update_no) VALUES(1,1,'topic','dislike',1)").run()});
+  await run(cfg,downvote.transport);
+  assert.equal(downvote.sent.length,0);
+  assert.match(await run(cfg,transport,noon+36000),/No eligible/);
+  assert.equal(sent.length,0);
+  await Promise.all([run(cfg,transport),run(cfg,transport)]);
+  assert.equal(sent.length,1);
+  assert.equal((await DB.prepare('SELECT lead_id FROM publications').first()).lead_id,4);
+});
+
+test('ambiguous automatic sends stop future delivery until reconciled',async t=>{
+  const {cfg,seed}=await desk(t,auto);
+  await seed(); await seed(2);
+  const {sent,transport}=api({reply:()=>{throw Error('timeout')}});
+  assert.match(await run(cfg,transport),/uncertain/);
+  assert.match(await run(cfg,transport,noon+3600),/blocked/);
+  assert.equal(sent.length,1);
 });

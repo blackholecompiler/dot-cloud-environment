@@ -27,3 +27,5 @@
 | A routine patch improves an obscure benchmark. | Skip unless a real reader action or a major surprise can be demonstrated. |
 | A public MP4 allows reuse, but its size and response type are unknown. | Keep the link and omit preview. Do not invent file details. Apply the link deduction. |
 | A verified short clip allows reuse with attribution. Format, size and credit are available. | Record the sample, terms and preview metadata. Preserve the credit in the private caption. |
+| Six strong items are already in /today. A new verified reset matters to readers. | Score it on its merits. The six highlights do not cap automatic delivery. |
+| A weak update would fill a twelfth slot. | Skip it. No minimum volume applies. |

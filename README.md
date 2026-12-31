@@ -12,7 +12,7 @@ The private release includes an owner-only [/today shortlist](docs/telegram.md#d
 
 ## Channel preparation
 
-The live desk is still private. This branch adds an [owner-confirmed publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007, a separate release and private configuration. No automatic channel delivery is implemented. No live rehearsal has been performed.
+The live desk is still private. This branch adds a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007, a separate release and private configuration. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. No live rehearsal has been performed.
 
 ## Next trial
 

@@ -4,7 +4,7 @@ The private chat is the owner's everyday interface. Controls, feedback labels an
 
 ## Optional publisher on this branch
 
-The current deployment remains private. The [manual publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. A separate confirmation button is required in manual mode. Private commands cannot enable publishing.
+The current deployment remains private. The [publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. Manual mode requires a separate confirmation button. In automatic mode previews are read-only and the timer selects from the full eligible pool. Private commands cannot enable publishing. /pause suspends delivery too.
 
 ## A first pass
 
@@ -65,7 +65,7 @@ These are requested previews only. No extra bot token, scheduled pushes, media c
 
 Send /today in the owner chat. Open a /draft_ID link to see the text, source, score, media reference and available reuse terms. Older or unscored versions stay accessible in /drafts. Skip and Duplicate remove the current version from consideration. Rewrite and missing feedback are neutral. Clear ratings to undo a vote.
 
-This is a best-of preview recomputed on request for drafts reviewed since midnight in Moscow (UTC+3). Times are hypothetical, can be in the past or future and may change as better stories arrive. No messages are queued or sent in the background. Pausing hides simulated times. This preview keeps no historical record of sends or pauses.
+This is a best-of preview recomputed on request for drafts reviewed since midnight in Moscow (UTC+3). Times are hypothetical, can be in the past or future and may change as better stories arrive. This command does not enqueue messages. Automatic delivery, when activated separately, has a daily limit of 12. Pausing hides simulated times. This preview keeps no historical record of sends or pauses.
 
 - Choose at most six stories scoring at least 80. Ties favor the latest review, then higher ID. Never fill unused places with weaker stories.
 - Exclude future events and stories that have expired or are 24 hours old. Respect earlier deadlines at the simulated time. A story may leave the list as it ages.
