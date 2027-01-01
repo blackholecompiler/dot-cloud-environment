@@ -24,9 +24,9 @@ const manual = {...env,PUBLISH_MODE:'manual',TG_OWNER_ID:'100',TG_WEBHOOK_SECRET
 const rank = {verified:true,wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
   need:'text',asset:'none',occurred:'2026-03-01T06:00:00Z'};
 const body = '⚡ **Новые лимиты 🎉**\nПроверьте баланс <b> & _';
-async function desk(t,bindings=manual,outbound=null) {
+async function desk(t,bindings=manual,outbound=null,at=noon) {
   const calls=[];
-  const app=await fixture('off',outbound || (req=>{calls.push(req.url);return new Response(null,{status:500});}),bindings,noon);
+  const app=await fixture('off',outbound || (req=>{calls.push(req.url);return new Response(null,{status:500});}),bindings,at);
   t.after(async()=>{ await app.close(); assert.deepEqual(calls,[]); });
   const DB=app.db;
   const seed=async(id=1,details=rank,media=null,copy=body,reviewed=noon-120)=>{
@@ -484,4 +484,30 @@ test('pause cancels a rehearsal even after resume',async t=>{
   await send(1,msg('/pause',{message_id:1,date:noon}));
   await send(2,msg('/resume',{message_id:2,date:noon+1}));
   assert.equal(mode(await rehearsal(raw,noon+2)),'manual');
+});
+
+test('one direct owner message can only arm the pinned private destination once',async t=>{
+  const when=Date.parse('2027-01-01T06:10:00Z')/1000;
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  const {DB,send,msg,seed}=await desk(t,cfg,null,when);
+  await seed(7);
+  const cmd='/testonce -1000000012345';
+  const ask=(id,extra={})=>send(id,msg(cmd,{date:when,...extra}));
+  assert.equal(await ask(1,{from:{id:99}}),null);
+  await ask(2,{forward_origin:{type:'user'}});
+  await ask(3,{date:when-121});
+  await ask(4,{text:'/testonce -1000000012346'});
+  assert.equal(await DB.prepare('SELECT * FROM sandbox_once').first(),null);
+  assert.match((await ask(5)).text,/One private/);
+  const row=await DB.prepare('SELECT * FROM sandbox_once').first();
+  assert.equal(row.channel,'-1000000012345');
+  assert.equal(row.after_id,7);
+  assert.equal(row.starts,when);
+  assert.equal(row.ends,Date.parse('2027-01-01T19:00:00Z')/1000);
+  assert.match((await send(6,msg('/outbox'))).text,/one new post/);
+  await send(7,msg('/pause',{message_id:7,date:when}));
+  await send(8,msg('/resume',{message_id:8,date:when}));
+  assert.match((await ask(9)).text,/already used/);
+  assert.match((await send(10,msg('/outbox'))).text,/manual/);
 });

@@ -5,7 +5,7 @@ import { link } from './sources.js';
 
 export const publisherCron = '*/5 6-20 * * *';
 // This test timer can never invoke the production publisher directly.
-export const rehearsalCron = '*/5 16-18 31 12 *';
+export const rehearsalCron = '*/5 6-18 1 1 *';
 const dailyLimit = 12;
 const seconds = () => Math.floor(Date.now()/1000);
 const stale = 'Preview expired or changed. Reopen /today.';

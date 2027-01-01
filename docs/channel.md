@@ -51,7 +51,9 @@ This branch is disabled by default. Keep the existing private webhook and owner 
 
 ## One private automatic test
 
-Migration 0008 creates an empty sandbox_once table. Only after explicit authorization, a database operator can pin one private channel ID, publisher username, start, end (at most one day), highest existing lead ID and current control message number. Use the existing encrypted rehearsal binding. The dedicated test timer must also be installed. The current release job includes the test timer only during its bounded December 31 window. Remove the trigger after the test. The next release outside the window clears it.
+Migration 0008 creates an empty sandbox_once table. Only after explicit authorization, a database operator can pin one private channel ID, publisher username, start, end (at most one day), highest existing lead ID and current control message number. Use the existing encrypted rehearsal binding. The dedicated test timer must also be installed. The current release job includes the test timer only during its bounded January 1, 2027 window. Remove the trigger after the test. The next release outside the window clears it.
+
+If the dashboard is unavailable, the owner can send /testonce followed by the exact numeric private channel ID in the private bot chat during this window. This only confirms the fixed destination. The command creates the same single grant as the operator route and can never overwrite it. It cannot change a destination, start a timer or repeat a test.
 
 Only new leads reviewed during the window can qualify. The same scoring, quiet hours, pause, spacing and delivery checks apply. The first reservation, even a failed or uncertain send, consumes the grant. After that or the deadline the private desk returns to manual. /pause cancels the test, even after /resume. Inspect /outbox before any further action. Revoke the grant by expiring it without changing historical delivery rows.
 

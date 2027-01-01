@@ -142,13 +142,32 @@ async function discovery(db, message, raw) {
   return {notice:()=> 'Send an HTTPS link, forward a post with text or open /help.'};
 }
 
-async function action(db, message, update) {
+async function action(db, message, update, env) {
   const raw = message.text || message.caption || '';
   // Forwards, bot-supplied content and captions can never act as commands.
   const input = typeof raw === 'string' ? raw : '';
   const command = !message.forward_origin && !message.via_bot && !message.sender_chat &&
     !message.is_automatic_forward && message.text && input.startsWith('/') ? input.trim() : '';
   if (!command) return discovery(db,message,input);
+  if (/^\/testonce(?:\s|$)/.test(command)) {
+    // The supplied ID can only confirm the encrypted target. Never route with it.
+    const expected=command.match(/^\/testonce\s+(-[1-9]\d{0,15})$/)?.[1];
+    const now=Math.floor(Date.now()/1000);
+    const start=Date.parse('2027-01-01T00:00:00Z')/1000;
+    const end=Date.parse('2027-01-01T19:00:00Z')/1000;
+    if (mode(env)!=='manual' || !env.CURIO_MANUAL_SANDBOX || env.REQUIRE_PRIVATE_CHANNEL!==true ||
+        !expected || expected!==env.PUBLISHER_CHANNEL_ID || !positive(message.date) ||
+        message.date>now+5 || now-message.date>120 || now<start || now>=end-300)
+      return {notice:()=> 'Test unavailable or destination mismatch. Check /outbox.'};
+    return {
+      statement:db.prepare(`INSERT INTO sandbox_once(slot,channel,username,starts,ends,after_id,control_no)
+        SELECT 1,?,?,?,?,coalesce((SELECT max(id) FROM leads),0),message_no FROM controls
+        WHERE slot=1 AND paused=0 AND NOT EXISTS (SELECT 1 FROM publications WHERE status IN ('sending','unknown'))
+        ON CONFLICT(slot) DO NOTHING`).bind(env.PUBLISHER_CHANNEL_ID,env.PUBLISHER_BOT_USERNAME,now,end),
+      notice:n=>n ? 'One private automatic attempt enabled until 22:00 MSK. /pause cancels. See /outbox.' :
+        'Test already used or blocked. Check /outbox.'
+    };
+  }
   if (command==='/browsers') {
     return {notice:async()=>{
       const rows=(await db.prepare(`SELECT substr(fingerprint,1,16) AS id,
@@ -238,7 +257,7 @@ export async function webhook(request, env) {
       from.is_bot || message.business_connection_id || (cb && (typeof cb.id!=='string' ||
       !cb.id || !message.from?.is_bot || message.forward_origin))) return empty();
   const db = env.DB;
-  const plan = cb ? vote(db,cb,update.update_id) : await action(db,message,update.update_id);
+  const plan = cb ? vote(db,cb,update.update_id) : await action(db,message,update.update_id,env);
   const result = await once(db,update.update_id,plan.statement);
   if (!result) return empty();
   if (cb && typeof cb.data==='string' && /^publish:[a-f0-9-]{36}$/.test(cb.data)) {
