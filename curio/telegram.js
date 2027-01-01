@@ -148,6 +148,9 @@ async function action(db, message, update, env) {
   const input = typeof raw === 'string' ? raw : '';
   const command = !message.forward_origin && !message.via_bot && !message.sender_chat &&
     !message.is_automatic_forward && message.text && input.startsWith('/') ? input.trim() : '';
+  // Never save a forwarded pairing ID or channel confirmation as an editorial lead.
+  if (!command && /^\/(?:pair|testonce|revoke_\w+)(?:@\w+)?(?:\s|$)/i.test(input.trim()))
+    return {notice:()=> 'Private command ignored. Send it directly in this chat.'};
   if (!command) return discovery(db,message,input);
   if (/^\/testonce(?:\s|$)/.test(command)) {
     // The supplied ID can only confirm the encrypted target. Never route with it.
