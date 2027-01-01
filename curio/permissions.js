@@ -91,14 +91,19 @@ export function sandboxSettings(input) {
 // Production is staged as preview only. The owner checks the pinned channel
 // before separately supplying a start time and enabling automatic delivery.
 function productionSettings(input) {
-  if (typeof input!=='string') return null;
-  const lines=input.trim().split(input.includes('\n') ? /\r?\n/ : '|').map(x=>x.trim());
-  if (lines.length!==4) return null;
+  // Trim before detecting the separator. Pasted single lines can end with CRLF.
+  const value=typeof input==='string' ? input.trim() : '';
+  const lines=value.split(value.includes('\n') ? /\r?\n/ : '|').map(x=>x.trim());
+  if (lines.length!==4) return {issue:'Expected four lines or four fields separated by |.'};
   const [name,title,channel,token]=lines;
-  if (!/^@[a-z0-9_]{2,29}bot$/i.test(name) ||
-      !title || title.length>60 || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(title) ||
-      !/^-100\d{1,12}$/.test(channel) || !Number.isSafeInteger(Number(channel)) ||
-      !/^[1-9]\d{0,15}:[A-Za-z0-9_-]{30,100}$/.test(token)) return null;
+  if (!/^@[a-z0-9_]{2,29}bot$/i.test(name))
+    return {issue:'Field 1 needs the publishing bot @username.'};
+  if (!title || title.length>60 || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(title))
+    return {issue:'Field 2 needs the exact channel title (1–60 characters).'};
+  if (!/^-100\d{1,12}$/.test(channel) || !Number.isSafeInteger(Number(channel)))
+    return {issue:'Field 3 needs the numeric ID from /channelid starting with -100.'};
+  if (!/^[1-9]\d{0,15}:[A-Za-z0-9_-]{30,100}$/.test(token))
+    return {issue:'Field 4 needs the publishing bot token. Enter it only in Cloudflare.'};
   return { PUBLISHER_BOT_USERNAME:name.slice(1), PUBLISHER_BOT_ID:token.split(':')[0],
     PUBLISHER_CHANNEL_ID:channel, PUBLISHER_CHANNEL_TITLE:title, PUBLISHER_TOKEN:token };
 }
@@ -108,10 +113,13 @@ function productionSettings(input) {
 export function publisherBindings(env) {
   if (env.CURIO_CHANNEL !== undefined) {
     const settings=productionSettings(env.CURIO_CHANNEL);
-    if (!settings || env.CURIO_MANUAL_SANDBOX!==undefined || env.CURIO_TRIAL_UTC ||
-        Object.keys(env).some(k=>k.startsWith('PUBLISHER_')) ||
-        ![undefined,'off','preview','automatic'].includes(env.PUBLISH_MODE))
-      return {...env,PUBLISH_MODE:'off',configurationConflict:true};
+    // Only fixed messages may reach the owner. Never include binding values.
+    const issue=env.CURIO_MANUAL_SANDBOX!==undefined ? 'Remove the private rehearsal setting.' :
+      env.CURIO_TRIAL_UTC ? 'The collection trial is still configured.' :
+      Object.keys(env).some(k=>k.startsWith('PUBLISHER_')) ? 'Remove separate PUBLISHER_ settings.' :
+      ![undefined,'off','preview','automatic'].includes(env.PUBLISH_MODE) ? 'Invalid PUBLISH_MODE.' :
+      settings.issue;
+    if (issue) return {...env,PUBLISH_MODE:'off',configurationConflict:true,configurationIssue:issue};
     return {...env,...settings,PUBLISH_MODE:env.PUBLISH_MODE ?? 'preview'};
   }
   if (env.CURIO_MANUAL_SANDBOX === undefined) return env;
