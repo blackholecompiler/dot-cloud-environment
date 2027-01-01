@@ -212,6 +212,7 @@ export default {
       return;
     }
     if (env.CURIO_TRIAL_UTC) return collectSlot(env,event.scheduledTime);
-    if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB,env);
+    if (event.cron==='0,30 * * * *' && env.COLLECT === 'on' && !await paused(env.DB))
+      await collect(env.DB,env);
   }
 };

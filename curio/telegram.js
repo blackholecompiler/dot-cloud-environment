@@ -1,6 +1,6 @@
 import { health } from './health.js';
 import { inspectChannel } from './permissions.js';
-import { mode, preview, confirm, outbox } from './publisher.js';
+import { mode, preview, confirm, outbox, launchCutoff } from './publisher.js';
 import { trialReport, trialHour } from './trial.js';
 import { answer, labels, savedRatings } from './assistant.js';
 import { lead, link, registry } from './sources.js';
@@ -143,12 +143,44 @@ async function discovery(db, message, raw) {
   return {notice:()=> 'Send an HTTPS link, forward a post with text or open /help.'};
 }
 
+async function publisherCheck(env) {
+  if (env.configurationConflict) return 'Invalid or conflicting channel settings. No post sent.';
+  if ((mode(env)==='manual' || env.rehearsal) && env.REQUIRE_PRIVATE_CHANNEL===true)
+    return 'Private channel · '+await inspectChannel(env)+' · No post sent.';
+  if (!env.CURIO_MANUAL_SANDBOX && !env.CURIO_TRIAL_UTC && env.PUBLISHER_CHANNEL_ID && env.PUBLISHER_BOT_ID) {
+    const result=await inspectChannel(env,fetch,true);
+    if (result!=='permissions-match') return 'Channel check · '+result+' · No post sent.';
+    return 'Verified · '+env.PUBLISHER_CHANNEL_TITLE+' ('+env.PUBLISHER_CHANNEL_ID+')\n'+
+      'Publisher · '+(env.PUBLISHER_BOT_USERNAME ? '@'+env.PUBLISHER_BOT_USERNAME : env.PUBLISHER_BOT_ID)+
+      '\npermissions-match · '+mode(env)+' · No post sent by this check.';
+  }
+  return 'Publisher unavailable. Check /outbox.';
+}
+
 async function action(db, message, update, env) {
   const raw = message.text || message.caption || '';
   // Forwards, bot-supplied content and captions can never act as commands.
   const input = typeof raw === 'string' ? raw : '';
   const command = !message.forward_origin && !message.via_bot && !message.sender_chat &&
     !message.is_automatic_forward && message.text && input.startsWith('/') ? input.trim() : '';
+  // The private picker is informational only. Its result never selects a
+  // destination, creates a lead or changes a stored setting.
+  if (command==='/channelid') return {notice:()=>({
+    text:'Choose a channel to see its ID. This cannot connect a channel or publish.',
+    reply_markup:{keyboard:[[{text:'Show channel ID',request_chat:{
+      request_id:41,chat_is_channel:true,request_title:true
+    }}]],resize_keyboard:true,one_time_keyboard:true}
+  })};
+  if (message.chat_shared && !message.forward_origin && !message.via_bot) {
+    const {chat_id:id,title,request_id}=message.chat_shared;
+    const valid=request_id===41 && Number.isSafeInteger(id) && /^-100\d{1,12}$/.test(String(id));
+    const label=typeof title==='string' ? title.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,128) : '';
+    return {notice:()=>({
+      text:valid ? 'Selected channel · '+(label || 'Title unavailable')+'\nID · '+id+
+        '\nFor reference only. Nothing connected or sent.' : 'No channel ID available. Use /channelid again.',
+      reply_markup:{remove_keyboard:true}
+    })};
+  }
   // Never save a forwarded pairing ID or channel confirmation as an editorial lead.
   if (!command && /^\/(?:pair|testonce|revoke_\w+)(?:@\w+)?(?:\s|$)/i.test(input.trim()))
     return {notice:()=> 'Private command ignored. Send it directly in this chat.'};
@@ -274,12 +306,10 @@ export async function webhook(request, env) {
   const reply = post ? await preview(env,Number(post[1]),Number(post[2])) :
     plan.command==='/health' ? await health(env) :
     plan.command==='/outbox' ? await outbox(env) :
-    plan.command==='/checkpublisher' ? ((mode(env)==='manual' || env.rehearsal) && env.REQUIRE_PRIVATE_CHANNEL===true
-      ? 'Private channel · '+await inspectChannel(env)+' · No post sent.'
-      : 'Private rehearsal is off. Check /outbox.') :
+    plan.command==='/checkpublisher' ? await publisherCheck(env) :
     plan.notice ? await plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env,mode(env)) :
-    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env),registry(env));
+    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env),registry(env),launchCutoff(env));
   if (reply.method) {
     // The formatter chooses one media method. Never accept a destination
     // from a draft, link, incoming command or callback.

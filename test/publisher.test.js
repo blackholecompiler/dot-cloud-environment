@@ -30,9 +30,9 @@ async function desk(t,bindings=manual,outbound=null,at=noon) {
   t.after(async()=>{ await app.close(); assert.deepEqual(calls,[]); });
   const DB=app.db;
   const seed=async(id=1,details=rank,media=null,copy=body,reviewed=noon-120)=>{
-    await DB.prepare(`INSERT INTO leads(id,url,title,source,state,version,event,evidence,body,media,reviewed)
-      VALUES(?,?,'Title','Demo','draft',1,?,'https://source.example/story',?,?,?)`)
-      .bind(id,'https://source.example/'+id,'event-'+id,copy,media,reviewed).run();
+    await DB.prepare(`INSERT INTO leads(id,url,title,source,state,version,event,evidence,body,media,reviewed,discovered)
+      VALUES(?,?,'Title','Demo','draft',1,?,'https://source.example/story',?,?,?,?)`)
+      .bind(id,'https://source.example/'+id,'event-'+id,copy,media,reviewed,reviewed).run();
     await DB.prepare('INSERT INTO draft_rank VALUES(?,1,?)').bind(id,JSON.stringify(details)).run();
   };
   const owner={id:100,is_bot:false},chat={id:100,type:'private'};
@@ -510,4 +510,110 @@ test('one direct owner message can only arm the pinned private destination once'
   await send(8,msg('/resume',{message_id:8,date:when}));
   assert.match((await ask(9)).text,/already used/);
   assert.match((await send(10,msg('/outbox'))).text,/manual/);
+});
+
+const staged={
+  TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+  CURIO_CHANNEL:['@fictional_bot',chat.title,'-10012345','42:'+'x'.repeat(35)].join('|')
+};
+const live={...staged,PUBLISH_MODE:'automatic',PUBLISH_FROM_UTC:'2026-03-01T08:30:00Z'};
+function channelTransport(calls,target={...chat,id:-10012345,username:'public_example'}) {
+  return async req=>{
+    const method=req.url.split('/').pop();
+    const params=await req.json();
+    calls.push({method,params});
+    const result={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},
+      getChat:target,getChatMember:admin,sendMessage:{chat:target,message_id:7}};
+    return Response.json({ok:true,result:result[method]});
+  };
+}
+
+test('private picker displays an ID but cannot change a destination, save a lead or publish',async t=>{
+  const {send,msg,DB}=await desk(t,staged);
+  const picker=await send(1,msg('/channelid'));
+  const button=picker.reply_markup.keyboard[0][0];
+  assert.deepEqual(button.request_chat,{request_id:41,chat_is_channel:true,request_title:true});
+  const shared={request_id:41,chat_id:-10054321,title:'Another channel'};
+  assert.equal(await send(2,msg('',{chat_shared:shared,from:{id:99}})),null);
+  const answer=await send(3,msg('',{chat_shared:shared}));
+  assert.match(answer.text,/Another channel.*\nID · -10054321/);
+  assert.equal(answer.reply_markup.remove_keyboard,true);
+  assert.doesNotMatch((await send(4,msg('',{chat_shared:{...shared,request_id:0}}))).text,/54321/);
+  const out=(await send(5,msg('/outbox'))).text;
+  assert.match(out,/preview/);
+  assert.match(out,/-10012345/);
+  assert.doesNotMatch(out,/54321|42:|xxxx/);
+  assert.equal((await DB.prepare('SELECT count(*) AS n FROM leads').first()).n,0);
+  assert.equal((await DB.prepare('SELECT count(*) AS n FROM publications').first()).n,0);
+});
+
+test('public channel can be checked in preview with no new sends or disclosure of credentials',async t=>{
+  const calls=[];
+  const {send,msg,seed,tick}=await desk(t,staged,channelTransport(calls));
+  await seed();
+  assert.equal(await send(1,msg('/checkpublisher',{from:{id:99}})),null);
+  await send(2,msg('/checkpublisher',{forward_origin:{type:'user'}}));
+  await tick(noon*1000,publisherCron);
+  assert.deepEqual(calls,[]);
+  const result=await send(3,msg('/checkpublisher'));
+  assert.match(result.text,/permissions-match · preview/);
+  assert.match(result.text,/@fictional_bot/);
+  assert.doesNotMatch(result.text,/42:|xxxx/);
+  assert.deepEqual(calls.map(c=>c.method),['getMe','getWebhookInfo','getChat','getChatMember']);
+  assert.doesNotMatch(JSON.stringify(await send(4,msg('/post_1_1'))),/publish:/);
+});
+
+test('missing launch switches, mixed or malformed credentials cannot arm the production profile',async()=>{
+  const {publisherBindings}=await import('../curio/permissions.js');
+  assert.equal(mode(publisherBindings(staged)),'preview');
+  assert.equal(mode(publisherBindings(live)),'automatic');
+  for(const patch of [{PUBLISH_FROM_UTC:undefined},{PUBLISH_FROM_UTC:'bad'}, {PUBLISH_MODE:'manual'},
+    {CURIO_CHANNEL:'bad'},{CURIO_MANUAL_SANDBOX:staged.CURIO_CHANNEL},{PUBLISHER_TOKEN:'other'},
+    {CURIO_TRIAL_UTC:'trial'},{CURIO_CHANNEL:live.CURIO_CHANNEL.replace('-10012345','123')}])
+    assert.equal(mode(publisherBindings({...live,...patch})),'off');
+});
+
+test('launch ignores old leads even if newly reviewed, and sends only the pinned new story once',async t=>{
+  const calls=[];
+  const {send,msg,seed,DB,tick}=await desk(t,live,channelTransport(calls));
+  await seed(1);
+  await DB.prepare('UPDATE leads SET discovered=? WHERE id=1').bind(noon-1801).run();
+  assert.doesNotMatch((await send(1,msg('/today'))).text,/draft_1/);
+  await tick(noon*1000,publisherCron);
+  assert.deepEqual(calls,[]);
+  await seed(2);
+  await DB.prepare('UPDATE leads SET discovered=? WHERE id=2').bind(noon-1799).run();
+  assert.match((await send(2,msg('/today'))).text,/draft_2/);
+  await send(3,msg('/pause',{message_id:3,date:noon}));
+  await tick(noon*1000,publisherCron);
+  assert.deepEqual(calls,[]);
+  await send(4,msg('/resume',{message_id:4,date:noon}));
+  await Promise.all([tick(noon*1000,publisherCron),tick(noon*1000,publisherCron)]);
+  const sent=calls.filter(c=>c.method==='sendMessage');
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].params.chat_id,'-10012345');
+  assert.deepEqual((await DB.prepare('SELECT lead_id,status FROM publications').all()).results,
+    [{lead_id:2,status:'sent'}]);
+});
+
+test('a different channel with the same title fails preflight and automatic checks',async t=>{
+  const calls=[];
+  const {send,msg,seed,tick}=await desk(t,live,channelTransport(calls,{...chat,id:-10099999}));
+  await seed();
+  assert.match((await send(1,msg('/checkpublisher'))).text,/channel-mismatch/);
+  await tick(noon*1000,publisherCron);
+  assert.equal(calls.filter(c=>c.method==='sendMessage').length,0);
+});
+
+test('only explicit daily timer settings replace the private rehearsal and persist across releases',async()=>{
+  const {releaseSchedule}=await import('../scripts/curio-schedule.js');
+  const {rehearsalCron}=await import('../curio/publisher.js');
+  const during=Date.parse('2027-01-01T08:00:00Z');
+  const later=Date.parse('2028-01-01T08:00:00Z');
+  assert.deepEqual(releaseSchedule('',during).triggers.crons,[rehearsalCron]);
+  assert.deepEqual(releaseSchedule('off',during).triggers.crons,[]);
+  assert.deepEqual(releaseSchedule('',later).triggers.crons,[]);
+  assert.throws(()=>releaseSchedule('true',later));
+  for (const date of [during,later])
+    assert.deepEqual(releaseSchedule('on',date),{triggers:{crons:['0,30 * * * *',publisherCron]}});
 });

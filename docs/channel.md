@@ -2,6 +2,8 @@
 
 The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
 
+For the reviewed production profile, follow the [one-channel launch checklist](launch.md). The separate bindings below are an alternative. Choose one configuration method.
+
 ## Rehearse privately first
 
 1. Keep the pilot bot out of channels. Replace any exposed token through [BotFather](https://core.telegram.org/bots/features#botfather) and verify the private webhook and owner commands after rotation. Never put tokens in chat with an editor or in Git.
@@ -61,8 +63,8 @@ Only new leads reviewed during the window can qualify. The same scoring, quiet h
 
 Automatic mode requires independent launch authorization with the intended destination, frequency and content scope. A private rehearsal does not enable this. The ordinary release and CI credentials do not activate posting.
 
-1. Prepare the same verified publisher and destination bindings as in manual mode. Use a fresh `PUBLISH_FROM_UTC` secret in UTC with whole seconds, for example `2030-01-02T06:00:00Z`. Drafts reviewed before this cutoff are excluded. Set `PUBLISH_MODE` to `automatic` only with approval. Do not combine with the collection trial binding.
-2. Configure the dedicated Cloudflare cron `*/5 6-20 * * *` only for an authorized rollout. This is a Worker check every five minutes during Moscow daytime. It never invokes Dot. The existing release job clears schedules outside the old trial window. Recheck triggers after every release.
+1. Prepare the same verified publisher and destination bindings as in manual mode. Use a fresh `PUBLISH_FROM_UTC` secret in UTC with whole seconds, for example `2030-01-02T06:00:00Z`. Leads discovered or reviewed before this cutoff are excluded, including new edits to old leads. Set `PUBLISH_MODE` to `automatic` only with approval. Do not combine with the collection trial binding.
+2. Configure the dedicated Cloudflare cron `*/5 6-20 * * *` only for an authorized rollout. This is a Worker check every five minutes during Moscow daytime. It never invokes Dot. The release job preserves daily schedules with the CURIO_DAILY_TIMERS repository variable set to on. Without the variable it only installs bounded trial schedules. Recheck triggers after every release.
 3. The timer considers all current-day verified drafts, including those outside /today’s six highlights. At most one story can be sent per check. Pick the strongest available score of 80 or above, 90 from 22:00. Respect expiry, media deductions, current feedback and the same atomic locks, cap and spacing as manual mode. No minimum volume. Reviews remain optional. Watch /outbox for delivery outcomes and /pause to stop new dispatches.
 4. Only the scheduled handler can initiate automatic delivery. In this mode a preview has no Publish button. A browser write alone never sends immediately, but the next timer can choose the saved draft. Keep research access scoped to the intended editor. Protect media URLs and check sources and permissions before assigning a verified score.
 

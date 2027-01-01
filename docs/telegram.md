@@ -77,3 +77,7 @@ This is a best-of preview recomputed on request for drafts reviewed since midnig
 - Exclude future events and stories that have expired or are 24 hours old. Respect earlier deadlines at the simulated time. A story may leave the list as it ages.
 - Replay from 09:00 MSK, at least 45 minutes apart. At each opportunity prefer the highest-scoring available candidate. From 22:00 only scores of 90 or higher fit. Midnight ends the day. No night exceptions.
 - Reserve includes scored candidates below threshold or without a suitable slot. Unranked includes drafts with no ranking for the current version. Excluded counts expired, future or blocked ranked drafts. Open /missed for holds and skips.
+
+## Private channel setup
+
+Use /channelid to choose a channel for a private ID lookup. The button requests the channel name and ID only. This never selects a publishing destination. Use /checkpublisher to verify an operator-configured destination without a post. Compare all details with /outbox before the [production switch](launch.md).

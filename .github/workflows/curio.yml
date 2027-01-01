@@ -32,6 +32,7 @@ jobs:
       - name: Bind the existing Curio database
         env:
           CURIO_D1_ID: ${{ secrets.CURIO_D1_ID }}
+          CURIO_DAILY_TIMERS: ${{ vars.CURIO_DAILY_TIMERS }}
         run: |
           node --input-type=module <<'JS'
           import { readFile,writeFile } from 'node:fs/promises';
@@ -48,15 +49,8 @@ jobs:
           }
           db.database_id = id;
           config.workers_dev = true;
-          // Two UTC date ranges, 48 half-hour slots. The Worker also checks the year.
-          const start = '2026-12-29T20:00:00Z';
-          const active = Date.now() >= Date.parse(start)-3600000 && Date.now() < Date.parse(start)+86400000;
-          config.triggers = {crons: active ? ['0,30 20-23 29 12 *','0,30 0-19 30 12 *'] : []};
-          if (active) config.vars = {CURIO_TRIAL_UTC:start};
-          // Time-boxed private rehearsal. No authority without a separate D1 grant.
-          if (Date.now() >= Date.parse('2027-01-01T00:00:00Z') &&
-              Date.now() < Date.parse('2027-01-01T19:00:00Z'))
-            config.triggers = {crons:['*/5 6-18 1 1 *']};
+          const { releaseSchedule } = await import('./scripts/curio-schedule.js');
+          Object.assign(config, releaseSchedule(process.env.CURIO_DAILY_TIMERS));
           await writeFile(file, JSON.stringify(config));
           JS
       - name: Deploy only curio-desk

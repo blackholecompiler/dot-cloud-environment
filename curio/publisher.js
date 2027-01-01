@@ -47,6 +47,12 @@ function startTime(env) {
   return Number.isFinite(ms) && new Date(ms).toISOString()===value.replace('Z','.000Z') ? ms/1000 : NaN;
 }
 
+// Editing a trial lead after launch must never turn it into a live candidate.
+// The private rehearsal has its own immutable high-water mark.
+export function launchCutoff(env) {
+  return mode(env)==='automatic' && !env.rehearsal ? startTime(env) : 0;
+}
+
 function windowError(row,now) {
   if (row.reviewed < midnight(now) || now >= row.until || row.ready > now) return stale;
   const time = now - midnight(now);
@@ -56,7 +62,7 @@ function windowError(row,now) {
 }
 
 async function candidate(env,id,version,now) {
-  const {selected,control} = await shortlist(env.DB,now);
+  const {selected,control} = await shortlist(env.DB,now,launchCutoff(env));
   if (control.paused) return {error:'Paused. No channel sends.'};
   const row = selected.find(r=>r.id===id && r.version===version);
   if (!row) return {error:'Outside the current shortlist. Open /today.'};
@@ -109,7 +115,15 @@ export async function outbox(env) {
   const lines = rows.map(r=>'#'+r.lead_id+' v'+r.version+' · '+r.status+
     (r.message_id ? ' · message '+r.message_id : '')+' · '+
     new Date((r.reserved+10800)*1000).toISOString().slice(5,16).replace('T',' ')+' MSK');
-  return ['Channel publishing · '+mode(env),
+  const state=mode(env);
+  const production=env.CURIO_CHANNEL && !env.configurationConflict;
+  const cutoff=launchCutoff(env);
+  return ['Channel publishing · '+state,
+    env.configurationConflict && 'Conflicting or invalid settings. Delivery disabled.',
+    production && 'Target · '+env.PUBLISHER_CHANNEL_TITLE+' ('+env.PUBLISHER_CHANNEL_ID+') · /checkpublisher',
+    production && state==='preview' && 'Staged only · No delivery enabled.',
+    cutoff && 'New leads and reviews from '+new Date((cutoff+10800)*1000).toISOString().slice(0,19).replace('T',' ')+' MSK',
+    cutoff && 'Earlier receipts include private tests. Spacing and the daily limit include those sends.',
     env.rehearsal && 'Private test · one new post at most · stops by '+
       new Date((env.rehearsal.ends+10800)*1000).toISOString().slice(5,16).replace('T',' ')+' MSK · /pause cancels', 'Up to '+dailyLimit+' per day · 45 min apart · Quiet 00:00–09:00 MSK',
     mode(env)==='manual' ? 'Preview via /today. Publish buttons expire within 10 minutes.' :
@@ -123,14 +137,14 @@ export async function outbox(env) {
 
 // One atomic conditional write decides all competing approvals, including
 // different events. A crash following this write must never unlock a retry.
-async function reserve(db,item,now,card,trial) {
+async function reserve(db,item,now,card,trial,cutoff) {
   const {row,control,fingerprint}=item;
   const result = await db.prepare(`INSERT INTO publications(event,lead_id,version,fingerprint,reserved,status)
     SELECT l.event,l.id,l.version,?,?,'sending'
     FROM leads l JOIN controls c ON c.slot=1 AND c.paused=0 AND c.changed=? AND c.message_no=?
     JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
     WHERE l.id=? AND l.version=? AND l.state='draft' AND l.event=? AND k.details=? AND l.reviewed=?
-      AND l.body=? AND l.evidence=? AND l.media IS ?
+      AND l.body=? AND l.evidence=? AND l.media IS ? AND l.discovered>=?
       AND (? IS NULL OR EXISTS (SELECT 1 FROM post_cards p WHERE p.nonce=? AND p.expires>?
         AND p.fingerprint=? AND p.lead_id=l.id AND p.version=l.version AND p.changed=c.changed
         AND p.message_no=c.message_no))
@@ -144,7 +158,7 @@ async function reserve(db,item,now,card,trial) {
       AND NOT EXISTS (SELECT 1 FROM publications WHERE status='sent' AND finished>?)
       AND (SELECT count(*) FROM publications WHERE status='sent' AND finished>=?)<?
     ON CONFLICT DO NOTHING`).bind(fingerprint,now,control.changed,control.message_no,
-      row.id,row.version,row.event,row.details,row.reviewed,row.body,row.evidence,row.media??null,
+      row.id,row.version,row.event,row.details,row.reviewed,row.body,row.evidence,row.media??null,cutoff,
       card?.nonce??null,card?.nonce??null,now,fingerprint,
       trial?.starts??null,trial?.starts??null,now,trial?.ends??null,now,
       trial?.channel??null,trial?.username??null,now-2700,midnight(now),dailyLimit).run();
@@ -196,7 +210,7 @@ async function dispatch(env,item,transport,clock,card) {
   const now=clock();
   const reason=windowError(row,now);
   if (reason) return reason;
-  if (!await reserve(db,item,now,card,env.rehearsal)) return blocked;
+  if (!await reserve(db,item,now,card,env.rehearsal,launchCutoff(env))) return blocked;
   try {
     // Recheck the live clock immediately before dispatch. No fallback send.
     const at=clock();
@@ -212,7 +226,7 @@ async function dispatch(env,item,transport,clock,card) {
 }
 
 async function automaticPick(env,now) {
-  const {rows,control}=await reviewedToday(env.DB,now,true);
+  const {rows,control}=await reviewedToday(env.DB,now,true,launchCutoff(env));
   if (control.paused) return null;
   const {eligible}=ranked(rows,now);
   for (const row of eligible) {
