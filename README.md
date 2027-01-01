@@ -10,13 +10,17 @@ Use the [private chat guide](docs/telegram.md) for forwarding, draft review, opt
 
 The private release includes an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. Eligible drafts offer a [private photo, video or audio preview](docs/telegram.md#private-media-previews) on request. The shortlist simulates Moscow posting times. Apply editorial migrations 0005 and 0006 before upgrading an older desk. The first collection trial has ended. Opening a preview never posts to a channel.
 
+## Production readiness
+
+See the [launch checklist](docs/launch.md) for staging one destination, checking permissions, preserving daily timers and excluding earlier leads. This branch changes no live configuration. The production profile starts in preview and needs independent approval to activate.
+
 ## Channel preparation
 
 The desk supports a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007 and private configuration. Use the private rehearsal binding for owner-confirmed test posts only. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. A manually approved video reached a private test channel. Migration 0008 adds owner-managed browser approvals and a separate, bounded single-post rehearsal. Routine automatic publishing is still off.
 
 ## Optional publisher feeds
 
-This branch adds an opt-in [RSS registry](docs/curio.md#optional-publisher-feeds) for OpenAI News, Google DeepMind and Hugging Face. The default source list and deployment schedules are unchanged. The handbook now covers date-only feeds, early access restrictions and the distinction between an optional demo and a story that depends on seeing the result.
+This branch adds an opt-in [RSS registry](docs/curio.md#optional-publisher-feeds) for OpenAI News, Google DeepMind and Hugging Face. The default source list is unchanged. The handbook now covers date-only feeds, early access restrictions and the distinction between an optional demo and a story that depends on seeing the result.
 
 ## Owner health checks
 

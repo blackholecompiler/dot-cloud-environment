@@ -104,26 +104,26 @@ function replay(picks,start) {
   return picks.map(r=>({...r,time:times.get(r)}));
 }
 
-export async function reviewedToday(db, now, unsent=false) {
+export async function reviewedToday(db, now, unsent=false, cutoff=0) {
   const [control, drafts] = await db.batch([
     db.prepare('SELECT paused,changed,message_no FROM controls WHERE slot=1'),
     db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,l.body,l.evidence,k.details,
       EXISTS(SELECT 1 FROM feedback f WHERE f.lead_id=l.id AND f.version=l.version
         AND f.rating IN ('dislike','repeat')) AS blocked
       FROM leads l LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
-      WHERE l.state='draft' AND l.reviewed BETWEEN ? AND ?
-        ${unsent ? 'AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.lead_id=l.id OR p.event=l.event)' : ''}`).bind(midnight(now),now)
+      WHERE l.state='draft' AND l.reviewed BETWEEN ? AND ? AND l.discovered>=?
+        ${unsent ? 'AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.lead_id=l.id OR p.event=l.event)' : ''}`).bind(Math.max(midnight(now),cutoff),now,cutoff)
   ]);
   return {rows:drafts.results,control:control.results[0]};
 }
 
-export async function shortlist(db,now) {
-  const {rows,control}=await reviewedToday(db,now,true);
+export async function shortlist(db,now,cutoff=0) {
+  const {rows,control}=await reviewedToday(db,now,true,cutoff);
   return {...simulate(rows,now),control};
 }
 
-export async function today(db, now = Math.floor(Date.now()/1000), mode = 'off') {
-  const {selected,reserve,unranked,excluded,control} = await shortlist(db,now);
+export async function today(db, now = Math.floor(Date.now()/1000), mode = 'off', cutoff=0) {
+  const {selected,reserve,unranked,excluded,control} = await shortlist(db,now,cutoff);
   const stop = control.paused;
   const date = new Date((now+moscow)*1000).toISOString().slice(0,10);
   return [

@@ -88,9 +88,32 @@ export function sandboxSettings(input) {
   };
 }
 
+// Production is staged as preview only. The owner checks the pinned channel
+// before separately supplying a start time and enabling automatic delivery.
+function productionSettings(input) {
+  if (typeof input!=='string') return null;
+  const lines=input.trim().split(input.includes('\n') ? /\r?\n/ : '|').map(x=>x.trim());
+  if (lines.length!==4) return null;
+  const [name,title,channel,token]=lines;
+  if (!/^@[a-z0-9_]{2,29}bot$/i.test(name) ||
+      !title || title.length>60 || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(title) ||
+      !/^-100\d{1,12}$/.test(channel) || !Number.isSafeInteger(Number(channel)) ||
+      !/^[1-9]\d{0,15}:[A-Za-z0-9_-]{30,100}$/.test(token)) return null;
+  return { PUBLISHER_BOT_USERNAME:name.slice(1), PUBLISHER_BOT_ID:token.split(':')[0],
+    PUBLISHER_CHANNEL_ID:channel, PUBLISHER_CHANNEL_TITLE:title, PUBLISHER_TOKEN:token };
+}
+
 // The private secret alone can only enable manual delivery.
 // Mixed settings fail closed, including for scheduled and browser requests.
 export function publisherBindings(env) {
+  if (env.CURIO_CHANNEL !== undefined) {
+    const settings=productionSettings(env.CURIO_CHANNEL);
+    if (!settings || env.CURIO_MANUAL_SANDBOX!==undefined || env.CURIO_TRIAL_UTC ||
+        Object.keys(env).some(k=>k.startsWith('PUBLISHER_')) ||
+        ![undefined,'off','preview','automatic'].includes(env.PUBLISH_MODE))
+      return {...env,PUBLISH_MODE:'off',configurationConflict:true};
+    return {...env,...settings,PUBLISH_MODE:env.PUBLISH_MODE ?? 'preview'};
+  }
   if (env.CURIO_MANUAL_SANDBOX === undefined) return env;
   const raw=env.CURIO_MANUAL_SANDBOX;
   const settings=typeof raw==='string' && sandboxSettings(raw.includes('\n') ? raw : raw.replaceAll('|','\n'));

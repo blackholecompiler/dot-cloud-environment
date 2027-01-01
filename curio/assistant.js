@@ -54,6 +54,8 @@ export async function context(db) {
 const help = [
   'Curio · Private desk',
   'Send a link or forward a story for review.',
+  '/channelid — look up a channel ID privately',
+  '/checkpublisher — check channel permissions without sending',
   '/outbox — channel mode and recent attempts',
   '/browsers — view or revoke editor access',
   '/pair — approve an editor browser',
@@ -192,7 +194,7 @@ async function status(db, collect, mode, feeds) {
   ].join('\n');
 }
 
-export async function answer(db, command, collect, mode = 'off', feeds = registry()) {
+export async function answer(db, command, collect, mode = 'off', feeds = registry(), cutoff=0) {
   const media = command.match(/^\/media_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
   if (media) return draft(db,Number(media[1]),Number(media[2]));
   const item = command.match(/^\/draft_([1-9]\d{0,14})$/);
@@ -200,7 +202,7 @@ export async function answer(db, command, collect, mode = 'off', feeds = registr
   const queue = command.match(/^\/(drafts|missed|examples)(?:_([1-9]\d{0,5}))?$/);
   if (queue) return list(db,queue[1],Number(queue[2] || 1));
   switch (command) {
-    case '/today': return today(db,undefined,mode);
+    case '/today': return today(db,undefined,mode,cutoff);
     case '/pause': case '/resume': case '/status': return status(db,collect,mode,feeds);
     case '/sources': {
       const [checks,delays] = await db.batch([
