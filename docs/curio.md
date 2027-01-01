@@ -27,6 +27,18 @@ The fixed [collector registry](../curio/sources.js) accepts no input URLs from e
 | [Ollama](https://github.com/ollama/ollama/releases), [OpenCode](https://github.com/anomalyco/opencode/releases) and [ComfyUI](https://github.com/Comfy-Org/ComfyUI/releases) | Up to five recent releases each, excluding drafts and prereleases | 30 minutes per repository | [Public Releases API](https://docs.github.com/en/rest/releases/releases#list-releases) · [API terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms) |
 | arXiv cs.AI | Ten most recent submissions, title, first submission date and abstract page link | Six hours | [Atom API](https://info.arxiv.org/help/api/user-manual.html) · [metadata terms](https://info.arxiv.org/help/api/tou.html) |
 
+### Optional publisher feeds
+
+The private setting `NEWS_FEEDS` accepts a comma-separated subset of these IDs. Leave it unset to keep the original four sources. Unrecognized entries cannot cause requests. Enabling collection remains a separate choice. Timed collection trials retain the original registry. Confirm access and reuse terms for each publisher before activating its feed.
+
+| ID | Publisher RSS | Accepted story paths |
+| --- | --- | --- |
+| `openai` | [OpenAI News](https://openai.com/news/rss.xml) | openai.com/index/ |
+| `deepmind` | [Google DeepMind](https://deepmind.google/blog/rss.xml) | deepmind.google/blog/ |
+| `huggingface` | [Hugging Face Blog](https://huggingface.co/blog/feed.xml) | huggingface.co/blog/ |
+
+Each enabled feed has a one-hour cooldown and its own provider wait. Checks read at most 2 MiB per feed and examine the first 15 items. At most four distinct links from the previous 48 hours per feed enter the inbox per check. A burst can exceed this sample. The collector records the headline, normalized HTTPS URL and RSS date. It does not retrieve the article, follow redirects or grant rights to any text or media. A malformed response must be corrected before its validator can replace the last successful one. Verify the actual event time separately.
+
 The arXiv reader drops empty XML category elements before using HTMLRewriter. This preserves the publication date even when arXiv puts category tags first. Malformed metadata, HTML, excessive sizes and API errors have separate failure labels. No response bodies are stored.
 
 For a successful import with an ETag, the collector saves the validator alongside the imported links and uses If-None-Match on later requests to the same source. A valid 304 records a successful check with zero additions. Anonymous requests can still count against GitHub limits. See [GitHub conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests-if-appropriate).

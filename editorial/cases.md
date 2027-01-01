@@ -30,3 +30,9 @@
 | Six strong items are already in /today. A new verified reset matters to readers. | Score it on its merits. The six highlights do not cap automatic delivery. |
 | A weak update would fill a twelfth slot. | Skip it. No minimum volume applies. |
 | A new animation tool release includes an older sample and export settings. | Name the visible action and date the sample honestly. Explain the new benefit simply. Put required attribution once in the preview credit field. |
+| A feed shows midnight today. The announcement gives a launch date but no exact time. | Leave the draft unranked until the event time can be verified. Do not assume midnight or use discovery time. |
+| A model release matters on its own. An optional interactive example has no reuse terms. | Choose text for the independently verified launch, with a demo link. No attachment. |
+| The whole story is the realism of a talking avatar. Only a demo link is available. | Choose video and link. The missing preview costs 23 points, even if a different headline could hide the gap. |
+| A Chinese lab announces public access. Its model card requires an invitation outside one region. | Name the restriction prominently. Never advertise universal availability. |
+| An official team announces an extra allowance for a single paid tier. Some accounts are still waiting. | Lead with the tier, rollout and where readers can check. Leave out unrelated benchmarks. |
+| A weekly maintenance update and a separate post about a new free tier both mention the same app. | Skip the maintenance item. Verify the free tier and give its actual limits if useful. |

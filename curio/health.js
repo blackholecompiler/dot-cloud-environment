@@ -1,4 +1,4 @@
-import { sources } from './sources.js';
+import { registry } from './sources.js';
 
 export const healthCron = '10,40 * * * *';
 const seconds = () => Math.floor(Date.now()/1000);
@@ -31,7 +31,8 @@ async function snapshot(env,now) {
   const watching = start !== null && now >= start;
   const since = Math.max(start || 0,r.changed);
   const collecting = env.COLLECT === 'on' && !env.CURIO_TRIAL_UTC;
-  const stale = sources.filter(feed => {
+  const feedsEnabled = registry(env);
+  const stale = feedsEnabled.filter(feed => {
     const row = feeds.results.find(s=>s.name===feed.name);
     return now-Math.max(since,row?.succeeded || 0) >= 3*feed.seconds;
   }).length;
@@ -41,11 +42,11 @@ async function snapshot(env,now) {
     delivery: Boolean(r.stuck || (r.rejected && r.rejected>=since && r.rejected>now-3600)),
     sources: collecting && stale>=2
   };
-  return {r,watching,collecting,issues,stale,failed:attempts.results.filter(a=>!a.delivered).length};
+  return {r,watching,collecting,issues,stale,total:feedsEnabled.length,failed:attempts.results.filter(a=>!a.delivered).length};
 }
 
 export async function health(env,now=seconds()) {
-  const {r,watching,collecting,issues,stale,failed} = await snapshot(env,now);
+  const {r,watching,collecting,issues,stale,total,failed} = await snapshot(env,now);
   const alerts = !watching || !env.OWNER_ALERTS ? 'off' : r.paused ? 'paused' : 'configured';
   return [
     'Curio · Health · Moscow time' + (r.paused ? ' · Paused' : ''),
@@ -53,7 +54,7 @@ export async function health(env,now=seconds()) {
     'Last saved review · '+msk(r.reviewed),
     'Includes quiet and manual reviews. Browser approval alone cannot confirm a running editor.',
     watching && !r.paused && issues.reviews && 'No saved review in 2½ hours. Check the scheduled editor and browser access.',
-    'Source monitoring · '+(collecting ? stale+' of '+sources.length+' overdue · /sources' : 'off'),
+    'Source monitoring · '+(collecting ? stale+' of '+total+' overdue · /sources' : 'off'),
     r.stuck ? 'Delivery unresolved · Check the channel and /outbox before retrying.' :
       'No stuck deliveries · /outbox',
     r.rejected && 'Last rejection · '+msk(r.rejected),

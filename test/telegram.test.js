@@ -465,3 +465,15 @@ test('only the private owner sees health and quiet reviews count once per hour',
   assert.match(report.text,/Last saved review · 20\d\d-/);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM submissions WHERE count=0").first()).n,1);
 });
+
+test('desk, owner report and health use the same selected feeds',async t=>{
+  const {editor,send}=await setup(t,{TG_OWNER_ID:String(owner),TG_WEBHOOK_SECRET:secret,
+    NEWS_FEEDS:'deepmind,huggingface'});
+  const {brief}=await editor();
+  for (const text of [await brief(),(await send(1,msg('/sources'))).text]){
+    assert.match(text,/Google DeepMind/);
+    assert.match(text,/Hugging Face Blog/);
+    assert.doesNotMatch(text,/OpenAI News/);
+  }
+  assert.match((await send(2,msg('/health'))).text,/of 6 overdue/);
+});

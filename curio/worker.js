@@ -171,7 +171,7 @@ async function handle(request, env) {
   switch (form.get('action')) {
     case 'collect':
       if (!enabled) return reply(403, 'Collection disabled.');
-      await collect(db);
+      await collect(db,env);
       return back(path);
     case 'add': {
       let statement;
@@ -212,6 +212,6 @@ export default {
       return;
     }
     if (env.CURIO_TRIAL_UTC) return collectSlot(env,event.scheduledTime);
-    if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB);
+    if (env.COLLECT === 'on' && !await paused(env.DB)) await collect(env.DB,env);
   }
 };

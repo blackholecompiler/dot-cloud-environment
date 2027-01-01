@@ -3,7 +3,7 @@ import { inspectChannel } from './permissions.js';
 import { mode, preview, confirm, outbox } from './publisher.js';
 import { trialReport, trialHour } from './trial.js';
 import { answer, labels, savedRatings } from './assistant.js';
-import { lead, link } from './sources.js';
+import { lead, link, registry } from './sources.js';
 
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const headers = { 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' };
@@ -279,7 +279,7 @@ export async function webhook(request, env) {
       : 'Private rehearsal is off. Check /outbox.') :
     plan.notice ? await plan.notice(result.changed) :
     plan.command === '/trial' ? await trialReport(db,env,mode(env)) :
-    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env));
+    await answer(db,plan.command,env.CURIO_TRIAL_UTC ? trialHour(env) !== null : env.COLLECT==='on',mode(env),registry(env));
   if (reply.method) {
     // The formatter chooses one media method. Never accept a destination
     // from a draft, link, incoming command or callback.
