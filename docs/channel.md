@@ -1,6 +1,6 @@
 # Channel preparation
 
-The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed manual publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
+The deployed desk is private. The standalone check in this branch can inspect a publisher's permissions. It cannot grant permissions, enable publishing or send a test post. It runs only when invoked. The proposed publisher also calls the same read-only checks before each send. Dot and CI receive no real Telegram credentials for publishing.
 
 ## Rehearse privately first
 
@@ -28,16 +28,43 @@ Run `node scripts/check-channel.js` with Node 24.2+ in that environment. No pack
 
 The result covers one channel. Review the bot's other memberships separately. Remove test privileges when finished. Do not infer publication approval from a successful check.
 
-## Proposed private rehearsal
+## One-time sandbox check
+
+Use a private sandbox only. Put four lines in the temporary Actions secret `CURIO_SANDBOX_CHECK`. Use the intended bot @username, exact channel title, [private message link](https://core.telegram.org/api/links#message-links) copied from that channel, and the publisher token. An invite link cannot identify a post. The script derives the [Bot API channel ID](https://core.telegram.org/api/bots/ids) locally. It never follows the link or prints IDs or tokens.
+
+After the owner authorizes the check, point `setup/curio-sandbox-check` at the reviewed commit. Only the four read methods above are permitted. No database or Cloudflare credentials are needed. A public username on the channel blocks the check. Remove the temporary secret after the attempt. A pass never enables delivery. For production, pin the numeric IDs independently as described above.
+
+## Private rehearsal
+
+For a private channel only, use one encrypted Worker secret named `CURIO_MANUAL_SANDBOX` with the same four lines as the check. The single-line alternative uses vertical bars as separators. Set it directly on the Worker after migration 0007 and deployment. Use the same verified inputs. This binding alone selects manual mode and blocks a public username on the channel. The owner can run /checkpublisher to repeat the read-only Telegram checks and /outbox to see the mode. Confirm the exact destination on every card. Remove this secret to end the rehearsal. Never combine it with separate publisher credentials, a mode, an automatic start or a trial window.
+
+### Separate configuration
 
 This branch is disabled by default. Keep the existing private webhook and owner bindings. Only after owner approval, apply [0007](../curio/migrations/0007_publications.sql) to the desk after 0006 and release the reviewed code. No scheduled task or editorial browser can approve delivery. Keep production and rehearsal data separate. Delivery locks are global within a database, including across destination changes.
 
-- With no `PUBLISH_MODE`, publishing stays off. Set `PUBLISH_MODE` to `preview` for owner-only rendering with no publisher credential. Open /today and choose a numbered /post command. This shows the full public copy and links in private. There is no publish button in preview mode.
+- Without a rehearsal secret or `PUBLISH_MODE`, publishing stays off. Set `PUBLISH_MODE` to `preview` for owner-only rendering with no publisher credential. Open /today and choose a numbered /post command. This shows the full public copy and links in private. There is no publish button in preview mode.
 - For a separately authorized private test, set the four private bindings above as Worker secrets for the dedicated publisher. Independently confirm the destination and check the publisher's previous webhook, especially after repurposing a bot. Keep its credentials away from the editor, logs and public repository. Set the private Worker binding `PUBLISH_MODE` to `manual` last. The limited collection trial binding disables this mode.
 - In the owner's private desk open /today, then /post_ID_VERSION. Only a current shortlisted revision can produce a card. Check the destination title and numeric ID on the button, the full draft, sources and media rights. Tap Publish only if the exact post and destination are approved. Ignore the card to let it expire within ten minutes. /pause stops new sends and invalidates cards across /resume. A request already handed to Telegram cannot be recalled.
-- A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of six successful sends in a Moscow day. No night catch-up job runs.
+- A manual send checks identity, administrator rights, current shortlist, revision, review state, expiry, negative feedback, pause and Moscow time. The daily list is still a simulation. The actual delivery ledger enforces 09:00 through 23:59, at least 90 points from 22:00, a 45-minute gap and a maximum of 12 successful sends in a Moscow day. No night catch-up job runs.
 - The [Telegram payload](https://core.telegram.org/bots/api#sendmessage) uses a bold headline and Russian source buttons. Checked image, video and audio URLs carry the full caption and credit. Shorten a caption over 1024 characters before another review. No silent truncation or second post. Telegram fetches remote files at delivery, so their contents may change. Check stable public URLs and reuse terms before approval.
 - Open /outbox if a confirmation disappears. It shows the last eight attempts. A successful response must contain the pinned channel ID and a positive message ID. Only the private callback contains delivery status. A failed callback never retries the post.
+
+## One private automatic test
+
+Migration 0008 creates an empty sandbox_once table. Only after explicit authorization, a database operator can pin one private channel ID, publisher username, start, end (at most one day), highest existing lead ID and current control message number. Use the existing encrypted rehearsal binding. The dedicated test timer must also be installed. The current release job includes the test timer only during its bounded January 1, 2027 window. Remove the trigger after the test. The next release outside the window clears it.
+
+If the dashboard is unavailable, the owner can send /testonce followed by the exact numeric private channel ID in the private bot chat during this window. This only confirms the fixed destination. The command creates the same single grant as the operator route and can never overwrite it. It cannot change a destination, start a timer or repeat a test.
+
+Only new leads reviewed during the window can qualify. The same scoring, quiet hours, pause, spacing and delivery checks apply. The first reservation, even a failed or uncertain send, consumes the grant. After that or the deadline the private desk returns to manual. /pause cancels the test, even after /resume. Inspect /outbox before any further action. Revoke the grant by expiring it without changing historical delivery rows.
+
+## Automatic operation
+
+Automatic mode requires independent launch authorization with the intended destination, frequency and content scope. A private rehearsal does not enable this. The ordinary release and CI credentials do not activate posting.
+
+1. Prepare the same verified publisher and destination bindings as in manual mode. Use a fresh `PUBLISH_FROM_UTC` secret in UTC with whole seconds, for example `2030-01-02T06:00:00Z`. Drafts reviewed before this cutoff are excluded. Set `PUBLISH_MODE` to `automatic` only with approval. Do not combine with the collection trial binding.
+2. Configure the dedicated Cloudflare cron `*/5 6-20 * * *` only for an authorized rollout. This is a Worker check every five minutes during Moscow daytime. It never invokes Dot. The existing release job clears schedules outside the old trial window. Recheck triggers after every release.
+3. The timer considers all current-day verified drafts, including those outside /today’s six highlights. At most one story can be sent per check. Pick the strongest available score of 80 or above, 90 from 22:00. Respect expiry, media deductions, current feedback and the same atomic locks, cap and spacing as manual mode. No minimum volume. Reviews remain optional. Watch /outbox for delivery outcomes and /pause to stop new dispatches.
+4. Only the scheduled handler can initiate automatic delivery. In this mode a preview has no Publish button. A browser write alone never sends immediately, but the next timer can choose the saved draft. Keep research access scoped to the intended editor. Protect media URLs and check sources and permissions before assigning a verified score.
 
 ## Handling failures
 

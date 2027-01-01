@@ -1,0 +1,25 @@
+name: Check private sandbox
+on:
+  push:
+    branches: [setup/curio-sandbox-check]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: github.repository == 'blackholecompiler/dot-cloud-environment' && github.ref == 'refs/heads/setup/curio-sandbox-check' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node --test test/channel-check.test.js
+      - name: Check identity and channel permissions without posting
+        env:
+          CURIO_SANDBOX_CHECK: ${{ secrets.CURIO_SANDBOX_CHECK }}
+        run: node scripts/inspect-sandbox.js

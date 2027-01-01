@@ -56,9 +56,8 @@ export function describe(rank) {
   return points + '/100 · ' + asset + (penalty ? ' (−' + penalty + ' for missing ' + rank.need + ')' : '');
 }
 
-// A retrospective best-of list. Choose the strongest six first, then replay
-// availability in order. This never schedules jobs or reserves delivery slots.
-export function simulate(rows, now) {
+// Eligible stories have a common order but only the review view has six slots.
+export function ranked(rows, now) {
   const start = midnight(now);
   const eligible = [];
   let unranked = 0, excluded = 0;
@@ -73,6 +72,12 @@ export function simulate(rows, now) {
     eligible.push({...r,rank,points,until,ready:Math.ceil(Math.max(occurred,r.reviewed)/60)*60});
   }
   eligible.sort((a,b) => b.points-a.points || b.reviewed-a.reviewed || b.id-a.id);
+  return {eligible,unranked,excluded};
+}
+
+export function simulate(rows, now) {
+  const {eligible,unranked,excluded} = ranked(rows,now);
+  const start = midnight(now);
   // Keep the higher-ranked choice if two candidates cannot both fit.
   let selected = [];
   for (const r of eligible) {
@@ -99,16 +104,22 @@ function replay(picks,start) {
   return picks.map(r=>({...r,time:times.get(r)}));
 }
 
-export async function shortlist(db, now) {
+export async function reviewedToday(db, now, unsent=false) {
   const [control, drafts] = await db.batch([
     db.prepare('SELECT paused,changed,message_no FROM controls WHERE slot=1'),
     db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,l.body,l.evidence,k.details,
       EXISTS(SELECT 1 FROM feedback f WHERE f.lead_id=l.id AND f.version=l.version
         AND f.rating IN ('dislike','repeat')) AS blocked
       FROM leads l LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
-      WHERE l.state='draft' AND l.reviewed BETWEEN ? AND ?`).bind(midnight(now),now)
+      WHERE l.state='draft' AND l.reviewed BETWEEN ? AND ?
+        ${unsent ? 'AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.lead_id=l.id OR p.event=l.event)' : ''}`).bind(midnight(now),now)
   ]);
-  return {...simulate(drafts.results,now),control:control.results[0]};
+  return {rows:drafts.results,control:control.results[0]};
+}
+
+export async function shortlist(db,now) {
+  const {rows,control}=await reviewedToday(db,now,true);
+  return {...simulate(rows,now),control};
 }
 
 export async function today(db, now = Math.floor(Date.now()/1000), mode = 'off') {
@@ -118,8 +129,9 @@ export async function today(db, now = Math.floor(Date.now()/1000), mode = 'off')
   return [
     'Curio · Today · ' + date + ' MSK',
     stop ? 'Paused · Preview only' : 'Simulated times · Publishing ' + mode,
+    ...(mode==='automatic' && !stop ? ['Other qualifying drafts can also post. See /outbox.'] : []),
     ...(mode !== 'off' && !stop ? ['Open /post_ID_VERSION to preview. Nothing sends on open. See /outbox.'] : []),
-    'Quiet hours 00:00–09:00 MSK',
+    'Top 6 · Quiet hours 00:00–09:00 MSK',
     '',
     ...selected.map(r=>{
       const title = r.body.split('**')[1]?.split('\n')[0] || 'Draft';

@@ -2,17 +2,17 @@
 
 An English-language editor for a Russian-language Telegram channel serving people who use AI tools. A surprise quota reset can be as newsworthy as a research breakthrough. Quiet days can stay quiet.
 
-**Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys it only from the dedicated release branch. The session experiment retains its main-branch deployment. [Private Telegram controls](docs/telegram.md) are implemented but disabled by default. A time-limited collection trial is available on the release branch. Research runs separately in the paired browser. Channel publishing remains disconnected.
+**Status** · The [editorial pilot](docs/curio.md) collects release and research leads and saves Russian drafts. Live collection defaults to off. GitHub Actions tests the separate editorial Worker and deploys it only from the dedicated release branch. The session experiment retains its main-branch deployment. [Private Telegram controls](docs/telegram.md) are implemented but disabled by default. A time-limited collection trial is available on the release branch. Research runs separately in the paired browser. Channel publishing defaults to off.
 
 Use the [private chat guide](docs/telegram.md) for forwarding, draft review, optional feedback on drafts and missed stories, reconsideration requests and pause controls. See [Dot’s review instructions](dot/curio.md) for a sample batch.
 
 ## Daily selection preview
 
-The private release includes an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. Eligible drafts offer a [private photo, video or audio preview](docs/telegram.md#private-media-previews) on request. The shortlist simulates Moscow posting times. Apply editorial migrations 0005 and 0006 before upgrading an older desk. The first collection trial has ended. The preview has no delivery path to a channel.
+The private release includes an owner-only [/today shortlist](docs/telegram.md#daily-shortlist) and media-aware draft scoring. Eligible drafts offer a [private photo, video or audio preview](docs/telegram.md#private-media-previews) on request. The shortlist simulates Moscow posting times. Apply editorial migrations 0005 and 0006 before upgrading an older desk. The first collection trial has ended. Opening a preview never posts to a channel.
 
 ## Channel preparation
 
-The live desk is still private. This branch adds an [owner-confirmed publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007, a separate release and private configuration. No automatic channel delivery is implemented. No live rehearsal has been performed.
+The desk supports a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007 and private configuration. Use the private rehearsal binding for owner-confirmed test posts only. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. A manually approved video reached a private test channel. Migration 0008 adds owner-managed browser approvals and a separate, bounded single-post rehearsal. Routine automatic publishing is still off.
 
 ## Next trial
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from './desk-fixture.js';
-import { preview, confirm, outbox, mode } from '../curio/publisher.js';
+import { preview, confirm, outbox, mode, publishNext, publisherCron } from '../curio/publisher.js';
 
 const env = { PUBLISHER_TOKEN: '42:synthetic', PUBLISHER_BOT_ID: '42',
   PUBLISHER_CHANNEL_ID: '-100123', PUBLISHER_CHANNEL_TITLE: 'Fictional test channel' };
@@ -24,9 +24,9 @@ const manual = {...env,PUBLISH_MODE:'manual',TG_OWNER_ID:'100',TG_WEBHOOK_SECRET
 const rank = {verified:true,wow:5,usefulness:5,relevance:5,novelty:5,presentation:5,
   need:'text',asset:'none',occurred:'2026-03-01T06:00:00Z'};
 const body = '⚡ **Новые лимиты 🎉**\nПроверьте баланс <b> & _';
-async function desk(t,bindings=manual,outbound=null) {
+async function desk(t,bindings=manual,outbound=null,at=noon) {
   const calls=[];
-  const app=await fixture('off',outbound || (req=>{calls.push(req.url);return new Response(null,{status:500});}),bindings,noon);
+  const app=await fixture('off',outbound || (req=>{calls.push(req.url);return new Response(null,{status:500});}),bindings,at);
   t.after(async()=>{ await app.close(); assert.deepEqual(calls,[]); });
   const DB=app.db;
   const seed=async(id=1,details=rank,media=null,copy=body,reviewed=noon-120)=>{
@@ -48,7 +48,7 @@ async function desk(t,bindings=manual,outbound=null) {
     const raw=await response.text();
     return raw ? JSON.parse(raw) : null;
   };
-  return {cfg:{...bindings,DB},seed,DB,send,msg,tap};
+  return {cfg:{...bindings,DB},seed,DB,send,msg,tap,tick:app.tick};
 }
 
 function api({onCheck,reply,permissions=admin}={}) {
@@ -145,13 +145,13 @@ test('off by one boundaries, daily cap and racing independent stories',async t=>
   const ticket=await card(cfg,next,noon+2699);
   assert.match(await confirm(cfg,ticket,transport,()=>noon+2699),/blocked/);
   assert.match(await confirm(cfg,ticket,transport,()=>noon+2700),/Published/);
-  for (let i=3;i<=7;i++) {
+  for (let i=3;i<=13;i++) {
     await seed(i);
     const at=noon+(i-1)*2700;
     const result=await confirm(cfg,await card(cfg,i,at),transport,()=>at);
-    assert.match(result,i===7 ? /blocked/ : /Published/);
+    assert.match(result,i===13 ? /blocked/ : /Published/);
   }
-  assert.equal(sent.length,6);
+  assert.equal(sent.length,12);
 });
 
 test('stale approvals fail after edits, destination changes, expiry, negative feedback and pause',async t=>{
@@ -282,4 +282,232 @@ test('cloud runtime never follows redirects on publisher credentials',async t=>{
   const action=p.reply_markup.inline_keyboard.at(-1)[0].callback_data;
   assert.match((await send(2,tap(action))).text,/verification-unavailable/);
   assert.deepEqual(hosts,['api.telegram.org']);
+});
+
+const auto={...manual,PUBLISH_MODE:'automatic',PUBLISH_FROM_UTC:'2026-03-01T05:30:00Z'};
+const event=at=>({cron:publisherCron,scheduledTime:at*1000});
+const run=(cfg,transport,at=noon)=>publishNext(cfg,event(at),transport,()=>at);
+
+test('automatic scheduler publishes from the full day while /today shows just six highlights',async t=>{
+  const {sent,transport}=api();
+  const intercepted=async req=>transport(req.url,{body:await req.text(),redirect:req.redirect});
+  const {cfg,seed,send,msg,tick,DB}=await desk(t,auto,intercepted);
+  for(let id=1;id<=13;id++) await seed(id);
+  const top=(await send(1,msg('/today'))).text;
+  assert.equal(top.match(/\/draft_\d+/g).length,6);
+  assert.match(top,/automatic/);
+  const p=await send(2,msg('/post_13_1'));
+  assert.doesNotMatch(JSON.stringify(p),/publish:/);
+  assert.equal(sent.length,0);
+  await tick(noon*1000,publisherCron);
+  assert.equal(sent.length,1);
+  assert.equal((await DB.prepare('SELECT lead_id FROM publications').first()).lead_id,13);
+  assert.match(await run(cfg,transport,noon+2699),/blocked/);
+  for(let i=1;i<=12;i++) {
+    const result=await run(cfg,transport,noon+i*2700);
+    assert.match(result,i===12 ? /blocked/ : /Published/);
+  }
+  assert.equal(sent.length,12);
+  assert.match((await send(3,msg('/outbox'))).text,/Up to 12 per day/);
+});
+
+test('manual, preview, disabled and trial modes never publish from a timer',async t=>{
+  const {cfg,seed}=await desk(t,auto);
+  await seed();
+  const fail=async()=>{throw Error('unexpected network')};
+  for (const patch of [{PUBLISH_MODE:'manual'},{PUBLISH_MODE:'preview'},{PUBLISH_MODE:'off'},
+    {PUBLISH_FROM_UTC:undefined},{PUBLISH_FROM_UTC:'invalid'},{CURIO_TRIAL_UTC:'any'}])
+    assert.match(await run({...cfg,...patch},fail),/disabled/);
+  assert.match(await run({...cfg,PUBLISH_FROM_UTC:'2026-03-01T09:10:00Z'},fail),/Outside/);
+  assert.match(await run({...cfg,PUBLISH_FROM_UTC:'2026-03-01T08:59:30Z'},fail),/No eligible/);
+  assert.match(await publishNext(cfg,event(noon-300),fail,clock),/Outside/);
+  assert.match(await publishNext(cfg,{...event(noon),cron:'* * * * *'},fail,clock),/disabled/);
+  assert.match(await confirm(cfg,'unused',fail,clock),/disabled/);
+});
+
+test('automatic selection honors quiet hours, freshness, score, pause and concurrent ticks',async t=>{
+  const {cfg,seed,DB}=await desk(t,auto);
+  const early=noon-10800;
+  await seed(1,{...rank,occurred:'2026-03-01T05:00:00Z'},null,body,early-600);
+  await seed(2,{...rank,wow:0});
+  await seed(3,{...rank,expires:'2026-03-01T08:59:00Z'});
+  await seed(4,{...rank,wow:3});
+  const {sent,transport}=api();
+  assert.match(await run(cfg,transport,early-1),/Outside/);
+  const pause=api({onCheck:()=>DB.prepare('UPDATE controls SET paused=1,changed=1').run()});
+  await run(cfg,pause.transport,early);
+  assert.equal(pause.sent.length,0);
+  assert.match(await run(cfg,transport),/blocked/);
+  await DB.prepare('UPDATE controls SET paused=0,changed=2').run();
+  const downvote=api({onCheck:()=>DB.prepare("INSERT INTO feedback(lead_id,version,dimension,rating,update_no) VALUES(1,1,'topic','dislike',1)").run()});
+  await run(cfg,downvote.transport);
+  assert.equal(downvote.sent.length,0);
+  assert.match(await run(cfg,transport,noon+36000),/No eligible/);
+  assert.equal(sent.length,0);
+  await Promise.all([run(cfg,transport),run(cfg,transport)]);
+  assert.equal(sent.length,1);
+  assert.equal((await DB.prepare('SELECT lead_id FROM publications').first()).lead_id,4);
+});
+
+test('ambiguous automatic sends stop future delivery until reconciled',async t=>{
+  const {cfg,seed}=await desk(t,auto);
+  await seed(); await seed(2);
+  const {sent,transport}=api({reply:()=>{throw Error('timeout')}});
+  assert.match(await run(cfg,transport),/uncertain/);
+  assert.match(await run(cfg,transport,noon+3600),/blocked/);
+  assert.equal(sent.length,1);
+});
+
+test('private rehearsal is manual only and rechecks the channel on approval',async t=>{
+  const calls=[];
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  let visible=false;
+  const target={...chat,id:-1000000012345};
+  const {seed,send,msg,tap,tick}=await desk(t,cfg,async req=>{
+    const method=req.url.split('/').pop();
+    calls.push(method);
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},
+      getChat:visible ? {...target,username:'public'} : target,getChatMember:admin,
+      sendMessage:{chat:target,message_id:7}};
+    if(method==='sendMessage') assert.equal((await req.json()).chat_id,String(target.id));
+    return Response.json({ok:true,result:data[method]});
+  });
+  await seed();
+  await tick(noon*1000,publisherCron);
+  assert.match((await send(1,msg('/outbox'))).text,/manual/);
+  const a=(await send(2,msg('/post_1_1'))).reply_markup.inline_keyboard.at(-1)[0];
+  assert.ok(a.text.includes(String(target.id)));
+  assert.deepEqual(calls,[]);
+  assert.match((await send(3,msg('/checkpublisher'))).text,/permissions-match/);
+  assert.deepEqual(calls,['getMe','getWebhookInfo','getChat','getChatMember']);
+  visible=true;
+  assert.match((await send(4,tap(a.callback_data))).text,/expected-private-channel/);
+  assert.ok(!calls.includes('sendMessage'));
+  visible=false;
+  assert.match((await send(5,tap(a.callback_data))).text,/Published/);
+  assert.equal(calls.filter(x=>x==='sendMessage').length,1);
+});
+
+test('mixed or invalid rehearsal bindings disable both modes',async()=>{
+  const {publisherBindings}=await import('../curio/permissions.js');
+  const config={CURIO_MANUAL_SANDBOX:'@fictional_bot|Demo|https://t.me/c/12345/1|42:'+'a'.repeat(32)};
+  assert.equal(mode(publisherBindings(config)),'manual');
+  for(const other of [{PUBLISH_MODE:'automatic'},{PUBLISHER_TOKEN:'other'},{PUBLISH_FROM_UTC:'x'},
+    {CURIO_TRIAL_UTC:'trial'},{CURIO_MANUAL_SANDBOX:'invalid'},{CURIO_MANUAL_SANDBOX:''}])
+    assert.equal(mode(publisherBindings({...config,...other})),'off');
+});
+
+test('media credit appears once and compact buttons retain their targets',async()=>{
+  const {channelPost,mediaReply}=await import('../curio/media.js');
+  const credit='© 2026 Example Lab / Paper (MIT)';
+  const r={...rank,need:'video',asset:'video',rights:'https://demo.example/license',
+    preview:{mime:'video/mp4',bytes:1000,credit}};
+  const line='Видео: © 2026 Example Lab / Paper, MIT, без изменений.';
+  const row={id:1,version:1,body:body+'\n\n'+line,evidence:'https://demo.example/release',
+    media:'https://demo.example/paper.mp4'};
+  const post=channelPost(row,r);
+  for(const sample of [post,mediaReply(row,r,{})]) {
+    assert.equal(sample.caption.split('Example Lab').length,2);
+    assert.ok(sample.caption.endsWith(line));
+  }
+  assert.deepEqual(post.reply_markup.inline_keyboard[0],[
+    {text:'Источник',url:row.evidence},{text:'Лицензия',url:r.rights}]);
+  for(const suffix of ['', '\nВидео: Example Lab', '\nФото: © 2026 Example Lab / Paper (CC BY)'])
+    assert.ok(channelPost({...row,body:body+suffix},r).caption.endsWith('Материал · '+credit));
+  const long={...row,body:body+'x'.repeat(1024)+'\n'+line};
+  assert.ok(mediaReply(long,r,{}).caption.endsWith('Credit · '+credit));
+  assert.equal(channelPost(long,r),null);
+});
+
+test('only a new story in the approved private channel can consume the one attempt',async t=>{
+  const {rehearsalCron,rehearsal}=await import('../curio/publisher.js');
+  const {publisherBindings}=await import('../curio/permissions.js');
+  const calls=[];
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  const target={...chat,id:-1000000012345};
+  const {seed,send,msg,tick,DB}=await desk(t,cfg,async req=>{
+    const method=req.url.split('/').pop();
+    calls.push(method);
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},
+      getChat:target,getChatMember:admin,sendMessage:{chat:target,message_id:7}};
+    if(method==='sendMessage') assert.equal((await req.json()).chat_id,String(target.id));
+    return Response.json({ok:true,result:data[method]});
+  });
+  const raw={...publisherBindings(cfg),DB};
+  const fire=()=>tick(noon*1000,rehearsalCron);
+  await seed(1);
+  await fire();
+  await DB.prepare('INSERT INTO sandbox_once VALUES(1,?,?,?,?,1,0)')
+    .bind(String(target.id),'fictional_bot',noon-600,noon+5400).run();
+  assert.equal(mode(await rehearsal({...raw,PUBLISHER_CHANNEL_ID:'-123'},noon)),'manual');
+  assert.equal(mode(await rehearsal(raw,noon+5400)),'manual');
+  assert.equal(mode(await rehearsal(raw,noon-601)),'manual');
+  const armed=await rehearsal(raw,noon);
+  assert.equal(mode(armed),'automatic');
+  await seed(2,rank,null,body,noon-900);
+  await fire();
+  assert.deepEqual(calls,[]);
+  await seed(3);await seed(4);
+  assert.match((await send(1,msg('/outbox'))).text,/one new post/);
+  await tick(noon*1000,publisherCron);
+  assert.deepEqual(calls,[]);
+  await Promise.all([fire(),fire()]);
+  await fire();
+  assert.equal(calls.filter(s=>s==='sendMessage').length,1);
+  assert.deepEqual((await DB.prepare('SELECT lead_id,status FROM publications').all()).results,
+    [{lead_id:4,status:'sent'}]);
+  assert.match((await send(2,msg('/outbox'))).text,/manual/);
+  assert.doesNotMatch((await send(3,msg('/today'))).text,/draft_4/);
+  // A stale timer instance after the gap still cannot consume a second attempt.
+  await DB.prepare("UPDATE publications SET status='rejected',message_id=NULL").run();
+  const intercepted=async url=>{
+    const m=url.split('/').pop();
+    const data={getMe:{...bot,username:'fictional_bot'},getWebhookInfo:{url:''},getChat:target,getChatMember:admin};
+    calls.push(m);
+    return Response.json({ok:true,result:data[m]});
+  };
+  assert.match(await publishNext(armed,{cron:rehearsalCron,scheduledTime:(noon+3000)*1000},
+    intercepted,()=>noon+3000),/blocked/);
+  assert.equal(calls.filter(s=>s==='sendMessage').length,1);
+  assert.equal(mode(await rehearsal(raw,noon+3000)),'manual');
+});
+
+test('pause cancels a rehearsal even after resume',async t=>{
+  const {rehearsal}=await import('../curio/publisher.js');
+  const {DB,send,msg,cfg}=await desk(t);
+  const raw={...cfg,REQUIRE_PRIVATE_CHANNEL:true,CURIO_MANUAL_SANDBOX:'fixture',PUBLISHER_BOT_USERNAME:'fake_bot'};
+  await DB.prepare('INSERT INTO sandbox_once VALUES(1,?,?,?,?,0,0)')
+    .bind(env.PUBLISHER_CHANNEL_ID,'fake_bot',noon-600,noon+600).run();
+  assert.equal(mode(await rehearsal(raw,noon)),'automatic');
+  await send(1,msg('/pause',{message_id:1,date:noon}));
+  await send(2,msg('/resume',{message_id:2,date:noon+1}));
+  assert.equal(mode(await rehearsal(raw,noon+2)),'manual');
+});
+
+test('one direct owner message can only arm the pinned private destination once',async t=>{
+  const when=Date.parse('2027-01-01T06:10:00Z')/1000;
+  const cfg={TG_OWNER_ID:'100',TG_WEBHOOK_SECRET:secret,
+    CURIO_MANUAL_SANDBOX:['@fictional_bot',chat.title,'https://t.me/c/12345/1','42:'+'x'.repeat(35)].join('\n')};
+  const {DB,send,msg,seed}=await desk(t,cfg,null,when);
+  await seed(7);
+  const cmd='/testonce -1000000012345';
+  const ask=(id,extra={})=>send(id,msg(cmd,{date:when,...extra}));
+  assert.equal(await ask(1,{from:{id:99}}),null);
+  await ask(2,{forward_origin:{type:'user'}});
+  await ask(3,{date:when-121});
+  await ask(4,{text:'/testonce -1000000012346'});
+  assert.equal(await DB.prepare('SELECT * FROM sandbox_once').first(),null);
+  assert.match((await ask(5)).text,/One private/);
+  const row=await DB.prepare('SELECT * FROM sandbox_once').first();
+  assert.equal(row.channel,'-1000000012345');
+  assert.equal(row.after_id,7);
+  assert.equal(row.starts,when);
+  assert.equal(row.ends,Date.parse('2027-01-01T19:00:00Z')/1000);
+  assert.match((await send(6,msg('/outbox'))).text,/one new post/);
+  await send(7,msg('/pause',{message_id:7,date:when}));
+  await send(8,msg('/resume',{message_id:8,date:when}));
+  assert.match((await ask(9)).text,/already used/);
+  assert.match((await send(10,msg('/outbox'))).text,/manual/);
 });

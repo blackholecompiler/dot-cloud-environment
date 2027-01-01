@@ -42,6 +42,10 @@ Start with one symbol and a short bold headline. Lead with what happened and who
 
 Prefer a short headline, one concrete example and a next step. Aim for two or three short paragraphs. Start with what readers can do or see. Keep benchmarks, architecture details and research methods in private notes unless essential. Keep meaningful limits in the post, especially price, eligibility, restricted access or unusually demanding hardware. Give only the numbers that change the decision. For a quota reset, name the affected plan and where to check. For a visual demonstration, describe one memorable moment and look for the actual clip.
 
+For a demo, let readers picture the result in the first sentence. Follow with what they can try and one real limitation. Keep file formats, runtimes and installation packages in the source unless they change who can use the tool. Distinguish an older example from a new release. For example, describe the paper dragon folding its wings in the original demo, then explain that the new release lets people edit individual movements.
+
+For attached media put the complete attribution, including required change notices, in rank.preview.credit once. Curio appends it to the caption and adds the license button. Leave attribution out of the story body. Keep the final caption including credit within 1,024 UTF-16 units. If the required terms do not fit, link the original instead.
+
 ## Shortlist
 
 Ask whether a reader would interrupt a friend to share this. Useful background can stay in reserve. Routine version updates, licensing changes, model sizes and benchmark gains alone rarely qualify. A major breakthrough or credible surprise can qualify without immediate access. Never manufacture a quota of posts. Do not rank rumors or unverified claims.
@@ -74,7 +78,7 @@ Example of preview inside rank
 
 Allowed previews are JPEG or PNG up to 5,000,000 bytes, MP4 video up to 20,000,000 bytes and MP3 or M4A audio up to 20,000,000 bytes. Use image/jpeg, image/png, video/mp4, audio/mpeg or audio/mp4. Credit is a single line of up to 120 characters. When in doubt, keep a demo link and omit preview. Only an eligible preview earns the full media score for a matching visual or audio story.
 
-The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six strong candidates. Publishing remains off.
+The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six highlights. When automatic delivery is enabled separately, any verified qualifying draft can reach the channel without another review. The daily ceiling of 12 is never a quota. Hold uncertain items. Never invent a score or grant rights to fill a slot.
 
 ## Feedback
 

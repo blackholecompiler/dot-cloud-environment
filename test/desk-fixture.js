@@ -23,10 +23,12 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
     await read('curio/migrations/0004_trial.sql') + '\n' +
     await read('curio/migrations/0005_selection.sql') + '\n' +
     await read('curio/migrations/0006_collectors.sql') + '\n' +
-    await read('curio/migrations/0007_publications.sql');
+    await read('curio/migrations/0007_publications.sql') + '\n' +
+    await read('curio/migrations/0008_rehearsal.sql');
   await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();
   const request = (path, init = {}) => mf.dispatchFetch(host + path, {redirect:'manual', ...init});
-  return { origin: (await mf.ready).origin, db, request, approve, revoke, close: () => mf.dispose() };
+  const tick = async (time,cron) => (await mf.getWorker()).scheduled({scheduledTime:time,cron});
+  return { origin: (await mf.ready).origin, db, request, tick, approve, revoke, close: () => mf.dispose() };
 }

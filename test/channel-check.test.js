@@ -1,3 +1,4 @@
+import { inspectSandbox, sandboxSettings } from '../scripts/inspect-sandbox.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectChannel } from '../scripts/check-channel.js';
@@ -89,4 +90,43 @@ test('a publisher cannot be connected to another webhook', async () => {
     assert.equal(result.status,'webhook-attached');
     assert.equal(result.calls.length,2);
   }
+});
+
+const sample=['@fictional_bot','Test desk','https://t.me/c/12345/1','42:'+'x'.repeat(35)];
+test('sandbox accepts only an exact private post link and performs no writes',async()=>{
+  const input=sample.join('\r\n');
+  assert.equal(sandboxSettings(input).PUBLISHER_CHANNEL_ID,'-1000000012345');
+  for(const link of ['https://t.me/+invite','https://t.me/c/12345','https://t.me/c/12345/1?comment=7',
+      'https://other.example/c/12345/1','https://t.me/c/0/1']) {
+    const bad=sample.with(2,link).join('\n');
+    assert.equal(await inspectSandbox(bad,()=>assert.fail()),'invalid-configuration');
+  }
+  assert.equal(sandboxSettings(input+'\nother'),null);
+  const target={type:'channel',title:sample[1],id:-1000000012345};
+  for(const [name,channel,expected] of [
+    ['incorrect_bot',target,'bot-mismatch'],
+    ['fictional_bot',{...target,username:'public'},'expected-private-channel'],
+    ['fictional_bot',{...target,title:'Other'},'channel-mismatch'],
+    ['fictional_bot',target,'permissions-match']
+  ]) {
+    const methods=[];
+    const result=await inspectSandbox(input,async (url,opts)=>{
+      const method=url.split('/').pop();
+      methods.push(method);
+      const data={getMe:{...bot,username:name},getWebhookInfo:{url:''},getChat:channel,getChatMember:admin};
+      if(!url.startsWith('https://api.telegram.org/bot') || opts.redirect!=='manual' || !Object.hasOwn(data,method))
+        throw Error('unexpected request');
+      if (method==='getChat' && JSON.parse(opts.body).chat_id!==String(target.id)) throw Error('wrong chat');
+      return Response.json({ok:true,result:data[method]});
+    });
+    assert.equal(result,expected);
+    if(expected==='permissions-match') assert.deepEqual(methods,['getMe','getWebhookInfo','getChat','getChatMember']);
+  }
+});
+
+test('diagnostic output identifies missing fields and extra rights without arbitrary API data',async()=>{
+  const results=[bot,{url:''},chat,{...admin,can_edit_messages:true,
+    can_send_welcome_messages:undefined,can_private_field:true,custom_title:'private'}];
+  const status=await inspectChannel(env,async()=>Response.json({ok:true,result:results.shift()}),true);
+  assert.equal(status,'check-permissions unconfirmed-can_send_welcome_messages extra-can_edit_messages unrecognized-right');
 });
