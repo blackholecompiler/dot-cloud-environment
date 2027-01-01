@@ -1,3 +1,4 @@
+import { health } from './health.js';
 import { inspectChannel } from './permissions.js';
 import { mode, preview, confirm, outbox } from './publisher.js';
 import { trialReport, trialHour } from './trial.js';
@@ -271,6 +272,7 @@ export async function webhook(request, env) {
     text:await plan.notice(result.changed),show_alert:plan.alert === true});
   const post=plan.command?.match(/^\/post_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
   const reply = post ? await preview(env,Number(post[1]),Number(post[2])) :
+    plan.command==='/health' ? await health(env) :
     plan.command==='/outbox' ? await outbox(env) :
     plan.command==='/checkpublisher' ? ((mode(env)==='manual' || env.rehearsal) && env.REQUIRE_PRIVATE_CHANNEL===true
       ? 'Private channel · '+await inspectChannel(env)+' · No post sent.'
