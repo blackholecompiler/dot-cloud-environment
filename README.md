@@ -14,6 +14,10 @@ The private release includes an owner-only [/today shortlist](docs/telegram.md#d
 
 The desk supports a [manual and automatic publisher](docs/channel.md) with a separate bot, off by default. It requires migration 0007 and private configuration. Use the private rehearsal binding for owner-confirmed test posts only. Automatic mode considers all qualifying stories, with six highlights in /today and a ceiling of 12 sends per Moscow day. A manually approved video reached a private test channel. Migration 0008 adds owner-managed browser approvals and a separate, bounded single-post rehearsal. Routine automatic publishing is still off.
 
+## Owner health checks
+
+This branch adds an owner-only /health report and optional [private alerts](docs/health.md). Apply migration 0009 before deploying this revision. The notifier has no deployment job, token or schedule in this repository. The tests use fake services. This change does not enable collection or publication.
+
 ## Next trial
 
 Use the [draft-only trial checklist](docs/selection-trial.md) to verify collection, ranking, media previews and access. A release and a new trial window require separate setup. This branch starts neither.

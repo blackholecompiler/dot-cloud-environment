@@ -448,3 +448,20 @@ test('pairing requires direct owner confirmation, has a fixed expiry and support
   assert.match((await send(14,tap(expiring))).text,/expired/);
   assert.match((await send(15,msg('/browsers'))).text,/No active/);
 });
+
+test('only the private owner sees health and quiet reviews count once per hour',async t=>{
+  const {send,editor,db}=await setup(t);
+  assert.equal(await send(1,msg('/health',{from:{...user,id:77}})),null);
+  assert.equal(await send(2,msg('/health',{chat:{type:'group',id:owner}})),null);
+  const initial=await send(3,msg('/health'));
+  assert.equal(initial.chat_id,owner);
+  assert.match(initial.text,/Approved browsers · 0/);
+  assert.match(initial.text,/Last saved review · none/);
+  assert.match(initial.text,/Private alerts · off/);
+  const {submit}=await editor();
+  for(let i=0;i<2;i++) assert.equal((await submit('batch')).status,303);
+  const report=await send(4,msg('/health'));
+  assert.match(report.text,/Approved browsers · 1/);
+  assert.match(report.text,/Last saved review · 20\d\d-/);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM submissions WHERE count=0").first()).n,1);
+});
