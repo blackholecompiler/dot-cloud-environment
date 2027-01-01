@@ -617,3 +617,33 @@ test('only explicit daily timer settings replace the private rehearsal and persi
   for (const date of [during,later])
     assert.deepEqual(releaseSchedule('on',date),{triggers:{crons:['0,30 * * * *',publisherCron]}});
 });
+
+test('production accepts outer whitespace with either separator and rejects malformed fields',async()=>{
+  const {publisherBindings}=await import('../curio/permissions.js');
+  const raw=staged.CURIO_CHANNEL;
+  for (const value of [raw+'\n','\r\n'+raw+'\r\n',raw.replaceAll('|','\r\n')+'\r\n']) {
+    const bound=publisherBindings({...staged,CURIO_CHANNEL:value});
+    assert.equal(mode(bound),'preview');
+    assert.equal(bound.PUBLISHER_CHANNEL_ID,'-10012345');
+  }
+  for (const [value,message] of [
+    [raw+'|other',/four fields/],[raw.replace('@',''),/Field 1/],
+    [raw.replace(chat.title,''),/Field 2/],[raw.replace('-10012345','123'),/Field 3/],
+    [raw+'!',/Field 4/],[raw.replace('|','\n'),/four fields/]
+  ]) {
+    const bound=publisherBindings({...live,CURIO_CHANNEL:value});
+    assert.equal(mode(bound),'off');
+    assert.match(bound.configurationIssue,message);
+    assert.doesNotMatch(bound.configurationIssue,/fictional|12345|42:|xxxx/i);
+  }
+});
+
+test('only the owner gets a fixed field hint without publisher traffic',async t=>{
+  const {send,msg,tick}=await desk(t,{...live,CURIO_CHANNEL:live.CURIO_CHANNEL+'!'});
+  assert.equal(await send(1,msg('/checkpublisher',{from:{id:99}})),null);
+  const reply=await send(2,msg('/checkpublisher'));
+  assert.match(reply.text,/Field 4.*No post sent/);
+  assert.doesNotMatch(reply.text,/fictional|12345|42:|xxxx/i);
+  assert.match((await send(3,msg('/outbox'))).text,/Delivery disabled/);
+  await tick(noon*1000,publisherCron);
+});

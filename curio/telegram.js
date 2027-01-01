@@ -144,7 +144,7 @@ async function discovery(db, message, raw) {
 }
 
 async function publisherCheck(env) {
-  if (env.configurationConflict) return 'Invalid or conflicting channel settings. No post sent.';
+  if (env.configurationConflict) return 'Channel settings · '+env.configurationIssue+' No post sent.';
   if ((mode(env)==='manual' || env.rehearsal) && env.REQUIRE_PRIVATE_CHANNEL===true)
     return 'Private channel · '+await inspectChannel(env)+' · No post sent.';
   if (!env.CURIO_MANUAL_SANDBOX && !env.CURIO_TRIAL_UTC && env.PUBLISHER_CHANNEL_ID && env.PUBLISHER_BOT_ID) {
