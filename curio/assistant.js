@@ -1,6 +1,6 @@
 import { mediaCommand, mediaReply, storyText } from './media.js';
 import { describe, today } from './selection.js';
-import { sources } from './sources.js';
+import { registry } from './sources.js';
 
 const utc = t => t ? new Date(t*1000).toISOString().slice(0,16).replace('T',' ') + ' UTC' : '—';
 const short = (s,n) => Array.from(s).slice(0,n).join('');
@@ -175,11 +175,12 @@ async function draft(db, id, previewVersion = null) {
   return {...storyText(r.body,prefix),reply_markup:keyboard};
 }
 
-async function status(db, collect, mode) {
+async function status(db, collect, mode, feeds) {
   const counts = (await db.prepare('SELECT state,count(*) AS n FROM leads GROUP BY state').all()).results;
   const n = Object.fromEntries(counts.map(r=>[r.state,r.n]));
   const last = await db.prepare('SELECT max(created) AS stamp FROM submissions').first();
-  const issues = await db.prepare("SELECT count(*) AS n FROM sources WHERE state!='ok'").first();
+  const issues = await db.prepare("SELECT count(*) AS n FROM sources WHERE state!='ok' AND name IN ("+
+    feeds.map(()=>'?').join(',')+")").bind(...feeds.map(feed=>feed.name)).first();
   return [
     (await paused(db)) ? '⏸ Review and delivery paused' : 'Review enabled',
     'Collection setting · ' + (collect ? 'on' : 'off'),
@@ -191,7 +192,7 @@ async function status(db, collect, mode) {
   ].join('\n');
 }
 
-export async function answer(db, command, collect, mode = 'off') {
+export async function answer(db, command, collect, mode = 'off', feeds = registry()) {
   const media = command.match(/^\/media_([1-9]\d{0,14})_([1-9]\d{0,9})$/);
   if (media) return draft(db,Number(media[1]),Number(media[2]));
   const item = command.match(/^\/draft_([1-9]\d{0,14})$/);
@@ -200,13 +201,13 @@ export async function answer(db, command, collect, mode = 'off') {
   if (queue) return list(db,queue[1],Number(queue[2] || 1));
   switch (command) {
     case '/today': return today(db,undefined,mode);
-    case '/pause': case '/resume': case '/status': return status(db,collect,mode);
+    case '/pause': case '/resume': case '/status': return status(db,collect,mode,feeds);
     case '/sources': {
       const [checks,delays] = await db.batch([
         db.prepare('SELECT * FROM sources'),
         db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()')
       ]);
-      return sources.map(feed => {
+      return feeds.map(feed => {
         const s = checks.results.find(r=>r.name===feed.name);
         const delay = delays.results.find(r=>r.provider===feed.provider);
         return feed.name + '\n' + (s ? s.state + ' · +' + s.added + ' · ' + utc(s.attempted) +

@@ -26,6 +26,14 @@ A surprising event can stand on its own even if there is nothing to install or t
 
 Skip ads, referral links, adult content, empty teasers and recycled news. A quiet day can end with zero posts.
 
+## Discovery
+
+Start with reader impact. Look for an unexpected quota reset or change to a tool people use, a capability people can try, and an unusual result outside the usual products. These are search directions, never slots to fill. Check active private interests without sharing them with a search engine. Prioritize a verified opportunity that could expire before the next review.
+
+Use first-party announcements and changelogs alongside the inbox. Look beyond English coverage. Check original posts or model cards from Qwen, DeepSeek, MiniMax, Kimi and other Chinese teams when relevant. Compare the Chinese announcement with actual access for readers elsewhere. Check public discussions on Reddit and X where permitted. Follow community discoveries back to the original release, account or working demo. Respect access limits. Report important gaps privately.
+
+An RSS date is the publication time of an entry. It can be a placeholder at midnight, an article about an earlier event, or an update. Verify when the change itself happened before setting occurred. If only a date is available, omit the rank and keep the lead for verification. A fresh feed item never resets the age of an old story.
+
 ## Verification
 
 1. Find the original source and event date. A new Reddit thread can point to an old release.
@@ -33,6 +41,13 @@ Skip ads, referral links, adult content, empty teasers and recycled news. A quie
 3. Attribute vendor tests and distinguish them from independent results. Specify tasks and conditions for comparisons. A proof claimed in a preprint still needs verification.
 4. Compare with recent events. Another report of a release adds little. A new way to access a known model may warrant its own post.
 5. Hold a lead if a key fact for the chosen angle is missing and record what needs confirmation. Correct a disproven claim prominently.
+
+## Choosing the angle
+
+- For a reset, distinguish a one-off grant from the usual renewal. Say who qualifies, where to check and whether a rollout is still underway. Keep unknown coverage explicit. Never imply everyone has the change.
+- For a tool, show a specific task that just became easier. Prefer a working example or a direct way to try it. A maintenance release, license change or a smaller download needs a concrete consequence beyond the version number.
+- For an unexpected result, ask what a reader would remember tomorrow. Give the striking observation and the one condition that changes its meaning. Omit a table of benchmark deltas. A narrow experiment can be a good lead without warranting a post.
+- When several leads describe one launch, choose the clearest evidence, attach the best permitted example and use one event key. Reconsider only when there is a meaningful new development such as a genuinely open rollout.
 
 ## Writing
 
@@ -45,6 +60,8 @@ Prefer a short headline, one concrete example and a next step. Aim for two or th
 For a demo, let readers picture the result in the first sentence. Follow with what they can try and one real limitation. Keep file formats, runtimes and installation packages in the source unless they change who can use the tool. Distinguish an older example from a new release. For example, describe the paper dragon folding its wings in the original demo, then explain that the new release lets people edit individual movements.
 
 For attached media put the complete attribution, including required change notices, in rank.preview.credit once. Curio appends it to the caption and adds the license button. Leave attribution out of the story body. Keep the final caption including credit within 1,024 UTF-16 units. If the required terms do not fit, link the original instead.
+
+Before saving, read just the headline and first two sentences. A reader should understand what changed, why it is interesting and the most important catch. For a simple alert, stop there if the reader already knows what to do. Remove setup jargon and stock conclusions. Keep verification notes and the search process in the private reason field. State any uncertainty that affects the reader directly in the post.
 
 ## Shortlist
 
@@ -65,6 +82,8 @@ Example for an invented verified announcement
 ```
 
 Set occurred to the verified event time in UTC, including seconds. Use expires for an earlier deadline. Omit rank if the time is unknown. A score applies only to this revision. Do not edit older drafts just to add scores.
+
+Decide the headline and media need before looking at the score. Imagine the example disappeared. If readers could still judge the main news, such as a verified model launch, a demo can be an optional link. If the promise depends on seeing movement, hearing a voice or comparing images, choose that medium even when permission is missing. Do not switch to text or change the emoji to avoid a deduction.
 
 Choose need from text, video, image or audio based on what a reader needs to judge the story. Quota changes can be text. Motion, image and voice stories need the corresponding example. A movie symbol requires a non-text need. Seek an official sample. Use asset none without media, or link with a separate HTTPS media URL on the draft when only a demo page or uncertain reuse terms are available. For a checked reusable sample use asset video, image or audio, supply the direct sample URL in media, and include the HTTPS terms URL in rank.rights. Confirm permission and attribution requirements yourself. Never infer reuse rights from a public URL. Never submit credentials, tracking links or signed URLs.
 

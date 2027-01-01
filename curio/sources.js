@@ -13,6 +13,23 @@ export const sources = [
   }
 ];
 
+// Private deployment settings select from these IDs only. Neither feed content
+// nor a request can supply an endpoint. Timed trials retain the original registry.
+const news = [
+  ['openai','OpenAI News','https://openai.com/news/rss.xml','/index/'],
+  ['deepmind','Google DeepMind','https://deepmind.google/blog/rss.xml','/blog/'],
+  ['huggingface','Hugging Face Blog','https://huggingface.co/blog/feed.xml','/blog/']
+].map(([provider,name,url,path])=>({
+  provider,name,url,seconds:3600,accept:'application/rss+xml, application/xml, text/xml',
+  limit:2097152,parse:(text,now)=>newsItems(text,new URL(url).origin,path,now)
+}));
+
+export function registry(env={}) {
+  if (env.CURIO_TRIAL_UTC || typeof env.NEWS_FEEDS!=='string') return sources;
+  const ids=new Set(env.NEWS_FEEDS.split(',').map(s=>s.trim()));
+  return [...sources,...news.filter(feed=>ids.has(feed.provider))];
+}
+
 export function link(value) {
   if (typeof value !== 'string' || value.length > 1024 || !/^https:\/\//i.test(value) ||
       /[\s\\\x00-\x1f]/.test(value)) throw Error('link');
@@ -78,8 +95,80 @@ async function papers(text) {
   return rows;
 }
 
-async function bounded(response) {
-  const limit = 1048576;
+// Read the limited RSS 2.0 shape the three publishers use. Skip descriptions,
+// including embedded markup. Never resolve external entities or follow item URLs.
+function rssText(value) {
+  const entities={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+  return value.replace(/&([^;&\s]{1,14});/g,(raw,key)=>{
+    if (Object.hasOwn(entities,key)) return entities[key];
+    if (!/^#(?:\d{1,7}|x[a-f0-9]{1,6})$/i.test(key)) throw Error('rss');
+    const n=key[1].toLowerCase()==='x' ? parseInt(key.slice(2),16) : Number(key.slice(1));
+    if (n<1 || n>0x10ffff || (n>=0xd800 && n<=0xdfff)) throw Error('rss');
+    return String.fromCodePoint(n);
+  });
+}
+
+function newsItems(text,origin,path,now) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(text) || !/^\s*(?:<\?xml[^>]*>\s*)?<rss[\s>]/i.test(text) ||
+      !/<\/channel>\s*<\/rss>\s*$/i.test(text)) throw Error('rss');
+  // CDATA and comments can themselves contain tag-shaped text. Keep them
+  // separate from markup while inspecting only the most recent items.
+  const data=[];
+  if (text.includes('\0')) throw Error('rss');
+  const parts=[];
+  let cursor=0;
+  for (;;) {
+    const start=text.indexOf('<!',cursor);
+    if (start<0) break;
+    const comment=text.startsWith('<!--',start);
+    if (!comment && !text.startsWith('<![CDATA[',start)) throw Error('rss');
+    const content=start+(comment ? 4 : 9);
+    const end=text.indexOf(comment ? '-->' : ']]>',content);
+    if (end<0 || parts.length>20000) throw Error('rss');
+    parts.push(text.slice(cursor,start));
+    if (!comment) parts.push('\0'+(data.push(text.slice(content,end))-1)+'\0');
+    cursor=end+3;
+  }
+  parts.push(text.slice(cursor));
+  const xml=parts.join('');
+  const channel=xml.indexOf('<channel>');
+  if (channel<0) throw Error('rss');
+  const rows=new Map();
+  let pos=channel+9, seen=0, supported=0;
+  while (seen<15) {
+    const start=xml.indexOf('<item>',pos);
+    if (start<0) break;
+    const end=xml.indexOf('</item>',start);
+    if (end<0 || end-start>65536) throw Error('rss');
+    const item=xml.slice(start+6,end);
+    if (item.includes('<item>')) throw Error('rss');
+    pos=end+7;
+    seen++;
+    const field=key=>{
+      const tag='<'+key+'>', i=item.indexOf(tag);
+      const j=item.indexOf('</'+key+'>',i+tag.length);
+      if (i<0 || j<0 || item.indexOf(tag,i+tag.length)>=0) throw Error('rss');
+      const raw=item.slice(i+tag.length,j).trim();
+      if (!raw || raw.includes('<')) throw Error('rss');
+      return rssText(raw).replace(/\0(\d+)\0/g,(_,idx)=>data[idx]).trim();
+    };
+    const url=new URL(link(field('link')));
+    if (url.origin!==origin || !url.pathname.startsWith(path) || url.pathname===path) continue;
+    const date=field('pubDate');
+    const published=Math.floor(Date.parse(date)/1000);
+    if (!/(?:GMT|UTC|[+-]\d{4})$/i.test(date) || !Number.isSafeInteger(published)) throw Error('published');
+    supported++;
+    if (published<now-172800) continue;
+    if (published>now) throw Error('future');
+    const title=field('title');
+    if (!title || title.length>500) throw Error('title');
+    if (!rows.has(url.href)) rows.set(url.href,[title,url.href,published]);
+  }
+  if (!supported) throw Error('rss');
+  return [...rows.values()].sort((a,b)=>b[2]-a[2]).slice(0,4);
+}
+
+async function bounded(response, limit=1048576) {
   if (!response.body || Number(response.headers.get('Content-Length')) > limit) throw Error('size');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let text = '', size = 0;
@@ -111,6 +200,7 @@ export function delayFor(response, provider, now, streak) {
 function problem(error) {
   // Never retain an exception, remote payload or error page.
   const reasons = new Map([
+    ['rss','unsupported RSS metadata'], ['future','future item date'],
     ['size','response too large or empty'], ['feed','expected Atom XML'],
     ['paper','invalid paper ID'], ['entries','incomplete Atom entries'],
     ['published','invalid publication time'], ['title','invalid title'],
@@ -153,7 +243,7 @@ async function poll(db, feed) {
       throw Error('remote');
     }
     state = 'invalid feed';
-    const rows = unchanged ? [] : await feed.parse(await bounded(response));
+    const rows = unchanged ? [] : await feed.parse(await bounded(response,feed.limit),now);
     const statements = rows.map(row => lead(db, feed.name, ...row));
     state = 'storage error';
     // Store an ETag only in the same transaction as the rows it represents.
@@ -178,8 +268,8 @@ async function poll(db, feed) {
   }
 }
 
-export async function collect(db) {
+export async function collect(db,env={}) {
   const results = [];
-  for (const feed of sources) results.push(await poll(db, feed));
+  for (const feed of registry(env)) results.push(await poll(db, feed));
   return results;
 }

@@ -1,7 +1,7 @@
 import { describe } from './selection.js';
 import { trialHour } from './trial.js';
 import { context, paused } from './assistant.js';
-import { sources } from './sources.js';
+import { registry } from './sources.js';
 
 const esc = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -91,7 +91,7 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     <label>Title<input name="title" maxlength="500" required></label>
     <label>HTTPS link<input name="url" type="url" maxlength="1024" required></label>
     <button>Add to inbox</button></form></details>`;
-  const status = sources.map(feed => {
+  const status = registry(env).map(feed => {
     const row = checks.results.find(r => r.name === feed.name);
     const delay = delays.results.find(r=>r.provider===feed.provider);
     return '<p><b>' + esc(feed.name) + '</b><br><small>' + (row ?
