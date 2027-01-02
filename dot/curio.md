@@ -23,3 +23,7 @@ For a media post, put all required credit in rank.preview.credit once. Keep the 
   {"id":8,"version":0,"state":"draft","event":"sample-motion-preview","reason":"Readers can steer the camera.","body":"🎬 **Камерой можно управлять во время генерации**\nВ демо зритель выбирает ракурс прямо на ходу.","evidence":"https://demo.example/announcement","media":"https://demo.example/camera.mp4","rank":{"verified":true,"wow":5,"usefulness":4,"novelty":5,"relevance":5,"presentation":5,"occurred":"2026-02-02T08:30:00Z","need":"video","asset":"video","rights":"https://demo.example/terms","preview":{"bytes":1240000,"mime":"video/mp4","credit":"Example Lab"}}}
 ]
 ```
+
+## Visual discovery
+
+Read the current handbook and recent channel mix on every pass. Include rank.category for all new ranked drafts. For a permitted screenshot, submit that draft separately in the announcement form and verify its saved version. Use a static 8-bit RGB or RGBA PNG up to 768 KiB. Preserve author, timestamp and context. No screenshot is required for an alert. If the browser cannot upload files, link the original announcement. Never give a third party a private upload or a browser credential.

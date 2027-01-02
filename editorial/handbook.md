@@ -28,6 +28,10 @@ Skip ads, referral links, adult content, empty teasers and recycled news. A quie
 
 ## Discovery
 
+Check the recent channel mix before researching. Aim for meaningful attachments on roughly 60–80% of stories over time. Use this as a search preference only. When text alerts or a topic dominate, deliberately search for a different story first. Try robotics, hands-on creative experiments, playable games and unexpected video or audio demos. Never fill slots, add decorative stock images, repeat a story, delay an urgent alert or inflate scores for the mix.
+
+Look for a demonstration or a useful supporting visual on every pass. Find the actual moment in the creator's video, a before/after comparison, a working example or an original announcement. If rights are unclear, use a verified demo link. Verify what the example shows and attribute claims about speed, autonomy and benchmark results. A forwarded Reddit short link may lack the preview the owner saw. Use any supplied description and public creator evidence. Hold unidentified stories and ask for the headline or full link.
+
 Start with reader impact. Look for an unexpected quota reset or change to a tool people use, a capability people can try, and an unusual result outside the usual products. These are search directions, never slots to fill. Check active private interests without sharing them with a search engine. Prioritize a verified opportunity that could expire before the next review.
 
 Use first-party announcements and changelogs alongside the inbox. Look beyond English coverage. Check original posts or model cards from Qwen, DeepSeek, MiniMax, Kimi and other Chinese teams when relevant. Compare the Chinese announcement with actual access for readers elsewhere. Check public discussions on Reddit and X where permitted. Follow community discoveries back to the original release, account or working demo. Respect access limits. Report important gaps privately.
@@ -78,8 +82,10 @@ For verified draft candidates include a rank object in the JSON batch. Use indep
 Example for an invented verified announcement
 
 ```json
-{"verified":true,"wow":4,"usefulness":5,"relevance":5,"novelty":5,"presentation":5,"need":"text","asset":"none","occurred":"2026-02-02T03:00:00Z","expires":"2026-02-02T16:00:00Z"}
+{"verified":true,"category":"reset","wow":4,"usefulness":5,"relevance":5,"novelty":5,"presentation":5,"need":"text","asset":"none","occurred":"2026-02-02T03:00:00Z","expires":"2026-02-02T16:00:00Z"}
 ```
+
+Set rank.category for every new ranked draft. Use reset for a quota refill (6 hours), news for major releases and general reporting (24 hours), tool for a practical discovery (48 hours), demo for exceptional visual or audio demonstrations (72 hours), or research for significant findings (72 hours). Overnight resets announced before 09:00 MSK remain eligible until at least 10:00 that morning. Supply rank.expires for any earlier deadline. For an exceptional, still relevant owner submission with source Telegram, add rank.ownerPick true for up to seven days from the event. Never use that exception for resets or stale offers. State the actual date of older examples. Check freshness at each review. A new review never changes the event time. The daily shortlist still requires a review on the current Moscow day.
 
 Set occurred to the verified event time in UTC, including seconds. Use expires for an earlier deadline. Omit rank if the time is unknown. A score applies only to this revision. Do not edit older drafts just to add scores.
 
@@ -97,7 +103,9 @@ Example of preview inside rank
 
 Allowed previews are JPEG or PNG up to 5,000,000 bytes, MP4 video up to 20,000,000 bytes and MP3 or M4A audio up to 20,000,000 bytes. Use image/jpeg, image/png, video/mp4, audio/mpeg or audio/mp4. Credit is a single line of up to 120 characters. When in doubt, keep a demo link and omit preview. Only an eligible preview earns the full media score for a matching visual or audio story.
 
-The Worker subtracts 38 points for missing required media, 23 for a reference without an eligible preview and 12 for a different preview format. Text-first news has no penalty. /today previews up to six highlights. When automatic delivery is enabled separately, any verified qualifying draft can reach the channel without another review. The daily ceiling of 12 is never a quota. Hold uncertain items. Never invent a score or grant rights to fill a slot.
+When an announcement matters, look for an authentic screenshot of the original public message. Include author, date and context. Verify the source separately. Never recreate the message, capture private interfaces or expose handles from private chats, notifications, tokens or account details. Only attach it if reuse and required credit are confirmed. If your browser can save and upload the crop, use the separate screenshot form on /brief. Enter a single complete draft object with need text, asset image and rights in rank, plus the original evidence URL. Leave out media, preview and capture. Supply the PNG and credit on the form. Verify the saved version after reload. Do not include it again in the regular batch or record a quiet hour. If upload or permission is unavailable, use a permitted direct image if available or post the verified news with its source link.
+
+A checked matching attachment adds 10 points. An optional supporting attachment such as a screenshot adds 5. Scores cap at 100. If the story needs media, a working official example link costs 5 points. Missing essential media or a different format costs 20. Text news alone has no penalty. Never use an unrelated URL to claim a demo. /today previews up to six highlights. When automatic delivery is enabled separately, any verified qualifying draft can reach the channel without another review. The daily ceiling of 12 is never a quota. Hold uncertain items. Never invent a score or grant rights to fill a slot.
 
 ## Feedback
 

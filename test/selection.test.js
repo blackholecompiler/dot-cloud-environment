@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRank, score, simulate } from '../curio/selection.js';
+import { readRank, score, simulate, deadline } from '../curio/selection.js';
 
 const start = Date.parse('2026-02-01T21:00:00Z')/1000; // 00:00 MSK
 const at = (hours,minutes=0) => start + hours*3600 + minutes*60;
@@ -15,14 +15,14 @@ test('scoring distinguishes text, direct samples with terms, stills, links and m
   const demo = {body:'🎬 **Headline**',media:'https://demo.example/watch'};
   const video = {...rank,need:'video'};
   assert.equal(score(readRank(rank,text)).points,94);
-  for (const [asset,expected] of [['video',94],['image',82],['link',71],['none',56]]) {
+  for (const [asset,expected] of [['video',100],['image',74],['link',89],['none',74]]) {
     const rights = ['video','image'].includes(asset) ? 'https://demo.example/terms' : null;
     const preview = rights ? {mime:asset === 'video' ? 'video/mp4' : 'image/png',bytes:12345,credit:'Example'} : null;
     const item = readRank({...video,asset,rights,preview},asset==='none'?{...demo,media:null}:demo);
     assert.equal(score(item).points,expected);
   }
   const reference = readRank({...video,asset:'video',rights:'https://demo.example/terms'},demo);
-  assert.equal(score(reference).points,71);
+  assert.equal(score(reference).points,89);
   assert.throws(()=>readRank(rank,{...demo,media:null}));
   assert.throws(()=>readRank({...video,asset:'video'},demo));
   assert.throws(()=>readRank({...video,asset:'video',rights:'javascript:fail'},demo));
@@ -61,4 +61,33 @@ test('late hours require 90, times round up, never spill into tomorrow',()=>{
   assert.deepEqual(simulate(rows,at(24)-1).selected.map(r=>r.time),['23:00','23:45','22:00','10:00']);
   assert.equal(simulate([row(1,21,{wow:3})],at(21)).selected.length,1);
   assert.equal(simulate([row(1,22,{wow:3})],at(22)).selected.length,0);
+});
+
+test('scoring rewards supporting images and keeps legacy reserve versions unchanged',()=>{
+  const remote={body:'⚡ **Quota**',media:'https://demo.example/proof.png'};
+  const photo=readRank({...rank,category:'reset',asset:'image',rights:'https://demo.example/terms',
+    preview:{mime:'image/png',bytes:12000,credit:'Example'}},remote);
+  assert.deepEqual(score(photo),{points:99,penalty:0,bonus:5});
+  const old={...rank,need:'video',asset:'link'};
+  assert.equal(score(old).points,71);
+  assert.equal(score(readRank(old,remote)).points,89);
+  assert.throws(()=>readRank({...rank,category:'demo'},{body:'⚡ **No demo**'}));
+  assert.throws(()=>readRank({...rank,category:'unknown'},remote));
+  assert.throws(()=>readRank({...rank,category:'reset',ownerPick:true},remote));
+});
+
+test('windows use event time, respect deadlines and trust only stored Telegram provenance',()=>{
+  const window=(category,hour=0,extra={})=>readRank({...rank,category,occurred:stamp(at(hour)),
+    need:category==='demo'?'video':'text',...extra},{body:'⚡ **Event**'});
+  for(const [category,hours] of [['news',24],['tool',48],['demo',72],['research',72]])
+    assert.equal(deadline(window(category)),at(hours));
+  assert.equal(deadline(window('reset',1)),at(10));
+  assert.equal(deadline(window('reset',8)),at(14));
+  assert.equal(deadline(window('reset',10)),at(16));
+  assert.equal(deadline(window('reset',1,{expires:stamp(at(7))})),at(7));
+  const owner=window('demo',0,{ownerPick:true});
+  assert.equal(deadline(owner,'Telegram'),at(168));
+  assert.equal(deadline(owner,'Manual'),at(72));
+  assert.equal(deadline({...owner,expires:stamp(at(12))},'Telegram'),at(12));
+  assert.equal(simulate([row(1,10,window('reset',10))],at(16)).excluded,1);
 });

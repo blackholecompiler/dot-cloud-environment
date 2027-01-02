@@ -11,7 +11,7 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
       // Test-only entrypoint. No public request or binding can change the live clock.
       ...(fixedTime===null ? [] : [{type:'ESModule',path:'test/fixed-clock.js',
         contents:"import worker from '../curio/worker.js'; Date.now=()=>"+Number(fixedTime)*1000+"; export default worker;"}]),
-      ...['worker','view','sources','telegram','assistant','trial','selection','media','publisher','permissions','health'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
+      ...['worker','captures','view','sources','telegram','assistant','trial','selection','media','publisher','permissions','health'].map(name => ({type:'ESModule',path:'curio/' + name + '.js'})),
       { type:'Text', path:'editorial/handbook.md' }
     ],
     bindings: { COLLECT: collect, ...bindings }, d1Databases: ['DB'], outboundService
@@ -25,7 +25,8 @@ export async function fixture(collect = 'off', outboundService = () => new Respo
     await read('curio/migrations/0006_collectors.sql') + '\n' +
     await read('curio/migrations/0007_publications.sql') + '\n' +
     await read('curio/migrations/0008_rehearsal.sql') + '\n' +
-    await read('curio/migrations/0009_health.sql');
+    await read('curio/migrations/0009_health.sql') + '\n' +
+    await read('curio/migrations/0010_captures.sql');
   await db.batch(sql.split(';').map(s => s.trim()).filter(Boolean).map(s => db.prepare(s)));
   const approve = async id => db.prepare('INSERT INTO editors VALUES(?,unixepoch()+3600)').bind(id).run();
   const revoke = async () => db.prepare('UPDATE editors SET expires=unixepoch()-1').run();

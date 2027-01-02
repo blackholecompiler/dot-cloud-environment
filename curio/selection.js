@@ -17,17 +17,30 @@ function instant(value) {
 // Verification and rights are editor attestations. No remote URL is fetched here.
 export function readRank(input, draft) {
   if (!input || input.verified !== true || draft.body.startsWith('👀')) throw Error('verification');
-  const rank = { verified:true };
+  const rank = { verified:true, scoring:2 };
+  const category=input.category===undefined ? 'news' : input.category;
+  if (!['news','reset','tool','demo','research'].includes(category)) throw Error('category');
+  rank.category=category;
+  if (input.ownerPick!==undefined && typeof input.ownerPick!=='boolean') throw Error('ownerPick');
+  if (input.ownerPick===true) {
+    if (category==='reset') throw Error('ownerPick');
+    rank.ownerPick=true;
+  }
   for (const key of Object.keys(weights)) {
     const n = input[key];
     if (!Number.isInteger(n) || n < 0 || n > 5) throw Error(key);
     rank[key] = n;
   }
   const { need, asset } = input;
+  if (input.capture!==undefined) {
+    if (need!=='text' || asset!=='image' || draft.media || !input.preview ||
+        typeof input.capture!=='string' || !/^[a-f0-9]{64}$/.test(input.capture)) throw Error('capture');
+    rank.capture=input.capture;
+  }
   if (!['text','image','video','audio'].includes(need) ||
       !['none','link','image','video','audio'].includes(asset) ||
-      (need === 'text' && draft.body.startsWith('🎬')) ||
-      Boolean(draft.media) !== (asset !== 'none')) throw Error('media');
+      (need === 'text' && (draft.body.startsWith('🎬') || category==='demo')) ||
+      Boolean(draft.media || rank.capture) !== (asset !== 'none')) throw Error('media');
   rank.need = need;
   rank.asset = asset;
   if (asset !== 'none' && asset !== 'link') {
@@ -44,16 +57,40 @@ export function readRank(input, draft) {
 
 export function score(rank) {
   const base = Object.entries(weights).reduce((sum,[key,w]) => sum + w * rank[key],0);
-  // A poster is useful for a clip, but cannot demonstrate motion or sound.
-  const penalty = rank.need === 'text' ? 0 : rank.asset === 'none' ? 38 :
-    !rank.preview ? 23 : rank.asset === rank.need ? 0 : 12;
-  return { points:Math.max(0,base-penalty), penalty };
+  // Don't promote an old reserve just because the Worker was updated.
+  if (rank.scoring!==2) {
+    const penalty = rank.need === 'text' ? 0 : rank.asset === 'none' ? 38 :
+      !rank.preview ? 23 : rank.asset === rank.need ? 0 : 12;
+    return {points:Math.max(0,base-penalty),penalty,bonus:0};
+  }
+  const essential = rank.need !== 'text';
+  const matching = rank.preview && rank.asset===rank.need;
+  const bonus = matching ? 10 : !essential && rank.preview ? 5 : 0;
+  const penalty = !essential || matching ? 0 :
+    rank.asset==='link' || rank.asset===rank.need ? 5 : 20;
+  return {points:Math.min(100,Math.max(0,base+bonus-penalty)),bonus,penalty};
+}
+
+export function deadline(rank,source) {
+  const event=Date.parse(rank.occurred)/1000;
+  let end=event+day;
+  if (rank.scoring===2) {
+    if (rank.category==='reset') {
+      // Overnight announcements get at least the first hour of the morning.
+      const start=midnight(event);
+      end=Math.max(event+6*3600,event<start+9*3600 ? start+10*3600 : 0);
+    } else if (rank.ownerPick && source==='Telegram') end=event+7*day;
+    else if (rank.category==='demo' || rank.category==='research') end=event+3*day;
+    else if (rank.category==='tool') end=event+2*day;
+  }
+  return Math.min(end,rank.expires ? Date.parse(rank.expires)/1000 : Infinity);
 }
 
 export function describe(rank) {
-  const {points,penalty} = score(rank);
-  const asset = rank.asset === 'none' ? 'text only' : !rank.preview ? 'demo link' : rank.asset + ' preview';
-  return points + '/100 · ' + asset + (penalty ? ' (−' + penalty + ' for missing ' + rank.need + ')' : '');
+  const {points,penalty,bonus} = score(rank);
+  const asset = rank.capture ? 'screenshot · view in desk' : rank.asset === 'none' ? 'text only' : !rank.preview ? 'demo link' : rank.asset + ' preview';
+  return points + '/100 · ' + asset + (penalty ? ' (−' + penalty + ' for missing ' + rank.need + ')' :
+    bonus ? ' (+' + bonus + ' media, capped at 100)' : '');
 }
 
 // Eligible stories have a common order but only the review view has six slots.
@@ -66,12 +103,14 @@ export function ranked(rows, now) {
     if (!r.details) { unranked++; continue; }
     const rank = JSON.parse(r.details);
     const occurred = Date.parse(rank.occurred)/1000;
-    const until = Math.min(occurred + day, rank.expires ? Date.parse(rank.expires)/1000 : Infinity);
-    if (r.blocked || occurred > now || until <= now || rank.verified !== true) { excluded++; continue; }
+    const until = deadline(rank,r.source);
+    if (!Number.isFinite(until) || r.blocked || occurred > now || until <= now || rank.verified !== true) { excluded++; continue; }
     const {points} = score(rank);
     eligible.push({...r,rank,points,until,ready:Math.ceil(Math.max(occurred,r.reviewed)/60)*60});
   }
-  eligible.sort((a,b) => b.points-a.points || b.reviewed-a.reviewed || b.id-a.id);
+  eligible.sort((a,b) => b.points-a.points ||
+    Number(b.rank.category==='reset')-Number(a.rank.category==='reset') ||
+    score(b.rank).bonus-score(a.rank).bonus || b.reviewed-a.reviewed || b.id-a.id);
   return {eligible,unranked,excluded};
 }
 
@@ -107,7 +146,7 @@ function replay(picks,start) {
 export async function reviewedToday(db, now, unsent=false, cutoff=0) {
   const [control, drafts] = await db.batch([
     db.prepare('SELECT paused,changed,message_no FROM controls WHERE slot=1'),
-    db.prepare(`SELECT l.id,l.version,l.media,l.event,l.reviewed,l.body,l.evidence,k.details,
+    db.prepare(`SELECT l.id,l.version,l.source,l.media,l.event,l.reviewed,l.body,l.evidence,k.details,
       EXISTS(SELECT 1 FROM feedback f WHERE f.lead_id=l.id AND f.version=l.version
         AND f.rating IN ('dislike','repeat')) AS blocked
       FROM leads l LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version

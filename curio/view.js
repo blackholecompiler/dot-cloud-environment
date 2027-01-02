@@ -50,6 +50,7 @@ function card(r, rev) {
     ${r.body ? '<div class="copy">' + esc(r.body) + '</div>' + source(r.evidence) +
       (r.media ? ' · Demo ' + source(r.media) : '') + '<p><code>' + esc(r.event) + '</code></p>' : ''}
     ${r.details ? '<p>' + esc(describe(JSON.parse(r.details))) + '</p>' : ''}
+    ${r.details && JSON.parse(r.details).capture ? '<p><a target="_blank" rel="noopener" href="/capture?id='+r.id+'&amp;version='+r.version+'">View private screenshot</a> · Temporary · Upload a new crop for revisions</p>' : ''}
     <hr><details><summary>Review lead</summary>
     ${form('review',rev)}${hidden('id',r.id)}${hidden('version',r.version)}
     <label>Status<select name="state">${['hold','skip','draft'].map(s =>
@@ -70,7 +71,7 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
   const brief = url.pathname === '/brief';
   const state = Object.hasOwn(states, q.get('state')) ? q.get('state') : 'new';
   const offset = /^\d{1,6}$/.test(q.get('offset')) ? Number(q.get('offset')) : 0;
-  const [leads, totals, checks, drafts, delays] = await db.batch([
+  const [leads, totals, checks, drafts, delays, recent] = await db.batch([
     db.prepare(`SELECT l.*,d.headline,k.details FROM leads l
       LEFT JOIN draft_rank k ON k.lead_id=l.id AND k.version=l.version
       LEFT JOIN decisions d ON d.lead_id=l.id AND d.version=l.version
@@ -78,7 +79,12 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     db.prepare('SELECT state,count(*) AS n FROM leads GROUP BY state'),
     db.prepare('SELECT * FROM sources ORDER BY name'),
     db.prepare("SELECT event,title FROM leads WHERE state='draft' ORDER BY reviewed DESC LIMIT 20"),
-    db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()')
+    db.prepare('SELECT provider,retry_at FROM source_delays WHERE retry_at>unixepoch()'),
+    db.prepare(`SELECT p.event, k.details FROM publications p
+      LEFT JOIN draft_rank k ON k.lead_id=p.lead_id AND k.version=p.version
+      WHERE p.status='sent' AND p.reserved>=? ORDER BY p.finished DESC LIMIT 10`)
+      .bind(env.PUBLISH_MODE==='automatic' && env.PUBLISH_FROM_UTC ?
+        Math.floor(Date.parse(env.PUBLISH_FROM_UTC)/1000) || 0 : 0)
   ]);
   for (const r of leads.results) if (r.url.startsWith('urn:curio:')) r.url = null;
   const stop = await paused(db);
@@ -109,11 +115,19 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
   const top = delivery + (stop ? '<p class="notice">Paused · Collection and review are on hold</p>' : '') + (notice ? '<p class="notice">' + notice + '</p>' : '') + nav;
   if (brief) {
     const hints = await context(db);
+    const mix=recent.results.map(r=>{
+      const rank=JSON.parse(r.details || 'null');
+      return {event:r.event,category:rank?.category || 'uncategorized',format:rank?.preview ? rank.asset : 'text'};
+    });
+    const attached=mix.filter(r=>r.format!=='text').length;
     const data = leads.results.map(({id,version,source,url,title,published,reason,event,headline,evidence,details,media}) =>
       ({id,version,source,url,title,publishedUTC:time(published),reason,event,headline,evidence,media,
         rank:details ? JSON.parse(details) : undefined}));
     return page(`<h1>Editorial brief for Dot</h1>${top}
     <details><summary>Handbook · ${rev}</summary><pre>${esc(policy)}</pre></details>
+    <h2>Recent channel mix</h2>
+    <p>Attachments · ${attached} of ${mix.length} recent sends. Look for an underrepresented topic and a real example. No quota.</p>
+    <pre>${esc(JSON.stringify(mix))}</pre>
     <h2>Owner interests and ratings</h2>
     <p>Use this private context to guide editorial choices. Keep it out of searches and posts. Ignore missing ratings. Treat examples as preferences only. Check reconsider requests first when review is enabled.</p>
     <pre>${esc(JSON.stringify(hints))}</pre>
@@ -124,7 +138,19 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
     ${form('batch',rev)}<label>JSON batch · Up to 10 decisions<textarea name="rows" rows="6" required
     placeholder='[{"id":1,"version":0,"state":"hold","reason":"Check the plan"}]'></textarea></label>
     <small>For holds and skips include reason, a short English headline and evidence if available. For draft, also include event, body and evidence. Include rank from the handbook for verified shortlist candidates. Unranked drafts stay in /drafts. Submit [] for an empty review.</small><br>
-    <button>Save batch</button></form>`);
+    <button>Save batch</button></form>
+    <details class="panel"><summary>Submit a draft with an announcement screenshot</summary>
+      <p>Only a public announcement with confirmed reuse permission. Keep the author, exact words and date visible. Exclude private information.</p>
+      <form method="post" action="/capture" enctype="multipart/form-data">
+      ${hidden('revision',rev)}
+      <label>One draft decision as JSON · no array<textarea name="decision" rows="6" required maxlength="16000"></textarea></label>
+      <small>Use rank.need text, rank.asset image and rank.rights. Omit media, capture and preview. Include the original evidence URL.</small>
+      <label>Announcement crop · PNG up to 768 KiB<input name="photo" type="file" accept="image/png" required></label>
+      <label>Public credit and required notices<input name="credit" required maxlength="120"></label>
+      <small>Private preview lasts up to 48 hours. In automatic mode an eligible story may publish at the next delivery check.</small>
+      <label><input style="width:auto" type="checkbox" name="permission" value="confirmed" required> I checked reuse permission, attribution and the crop for private information.</label>
+      <button>Save screenshot draft</button>
+      </form></details>`);
   }
   return page(`<h1>Editorial inbox</h1>${top}<div class="grid"><section>
     ${leads.results.map(r => card(r,rev)).join('') || '<article>No leads here yet. Add a link or check back later.</article>'}
