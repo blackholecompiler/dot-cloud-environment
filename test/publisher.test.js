@@ -650,7 +650,7 @@ test('only the owner gets a fixed field hint without publisher traffic',async t=
 
 test('27 hour visual story with a demo link competes, legacy reserve and stale news do not',async t=>{
   const calls=[];
-  const {seed,tick}=await desk(t,live,channelTransport(calls));
+  const {seed,tick,DB}=await desk(t,live,channelTransport(calls));
   const demo={...rank,occurred:'2026-02-28T06:00:00Z',need:'video',asset:'link',category:'demo',scoring:2};
   const link='https://demo.example/watch';
   await seed(1,demo,link);
@@ -660,7 +660,8 @@ test('27 hour visual story with a demo link competes, legacy reserve and stale n
   const sends=calls.filter(c=>c.method==='sendMessage');
   assert.equal(sends.length,1);
   assert.deepEqual(sends[0].params.reply_markup.inline_keyboard[0].map(b=>b.url),
-    ['https://source.example/1',link]);
+    ['https://source.example/story',link]);
+  assert.equal((await DB.prepare('SELECT lead_id FROM publications').first()).lead_id,1);
 });
 
 test('approved browser upload remains private and sends once to the pinned channel',async t=>{
@@ -702,6 +703,9 @@ test('approved browser upload remains private and sends once to the pinned chann
   assert.equal((await submit({origin:'null'})).status,403);
   assert.equal((await submit({permission:''})).status,400);
   assert.equal((await submit({photo:'<svg/>'})).status,400);
+  assert.equal((await submit({photo:Buffer.concat([png,Buffer.from('private')])})).status,400);
+  assert.equal((await submit({data:{...decision,rank:{...decision.rank,rights:null}}})).status,400);
+  assert.equal((await submit({data:{...decision,rank:{...decision.rank,capture:'0'.repeat(64)}}})).status,400);
   assert.equal((await submit({data:{...decision,body:body+'x'.repeat(1024)}})).status,400);
   await db.prepare('UPDATE controls SET paused=1').run();
   assert.equal((await submit()).status,423);
@@ -729,4 +733,10 @@ test('approved browser upload remains private and sends once to the pinned chann
   await revoke();
   assert.equal((await get(path)).status,403);
   assert.equal((await submit()).status,403);
+  await db.prepare('UPDATE editors SET expires=unixepoch()+3600 WHERE fingerprint=?').bind(editor).run();
+  await db.prepare('UPDATE captures SET created=unixepoch()-172801').run();
+  assert.equal((await get(path)).status,404);
+  await tick(noon*1000,publisherCron);
+  assert.equal((await db.prepare('SELECT count(*) n FROM captures').first()).n,0);
+  assert.equal(photos.length,1);
 });

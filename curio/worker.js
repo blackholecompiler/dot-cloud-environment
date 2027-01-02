@@ -76,7 +76,7 @@ function review(row,capture) {
         input.preview={bytes:capture.bytes,mime:'image/png',credit:capture.credit};
       }
       item.rank=readRank(input,item);
-      if (item.rank.preview && !channelPost(item,item.rank)) throw Error('caption');
+      if (capture && !channelPost(item,item.rank)) throw Error('caption');
     }
     catch (error) {
       const hint = error.message;
@@ -120,9 +120,12 @@ async function submit(db, rows, revision, path, quietSlot = null, capture = null
   const replay = () => db.prepare('SELECT digest FROM submissions WHERE digest=?').bind(key).first();
   if (await replay()) return back(path + '?saved=' + items.length);
   if (ids.length) {
-    const found = await db.prepare('SELECT count(*) AS n FROM leads WHERE id IN (' + ids.map(() => '?').join(',') + ')')
-      .bind(...ids).first();
-    if (found.n !== ids.length) return reply(409, 'Lead missing. Refresh the list.');
+    const found = await db.prepare('SELECT id,source FROM leads WHERE id IN (' + ids.map(() => '?').join(',') + ')')
+      .bind(...ids).all();
+    if (found.results.length !== ids.length) return reply(409, 'Lead missing. Refresh the list.');
+    const sources=new Map(found.results.map(r=>[r.id,r.source]));
+    if (items.some(r=>r.rank?.ownerPick && sources.get(r.id)!=='Telegram'))
+      return reply(400,'Use rank.ownerPick only for a lead submitted in the owner chat. No changes saved.');
   }
   // The CHECK constraint rejects -1 and rolls back the entire batch on a stale edit.
   const statements = items.map(r => db.prepare(`UPDATE leads SET

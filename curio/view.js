@@ -147,6 +147,7 @@ export async function desk(db, url, policy, rev, enabled, env = {}) {
       <small>Use rank.need text, rank.asset image and rank.rights. Omit media, capture and preview. Include the original evidence URL.</small>
       <label>Announcement crop · PNG up to 768 KiB<input name="photo" type="file" accept="image/png" required></label>
       <label>Public credit and required notices<input name="credit" required maxlength="120"></label>
+      <small>Private preview lasts up to 48 hours. In automatic mode an eligible story may publish at the next delivery check.</small>
       <label><input style="width:auto" type="checkbox" name="permission" value="confirmed" required> I checked reuse permission, attribution and the crop for private information.</label>
       <button>Save screenshot draft</button>
       </form></details>`);
