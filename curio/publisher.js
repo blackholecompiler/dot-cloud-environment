@@ -1,3 +1,4 @@
+import { readCapture, photoForm } from './captures.js';
 import { inspectChannel } from './permissions.js';
 import { midnight, ranked, readRank, reviewedToday, shortlist } from './selection.js';
 import { channelPost } from './media.js';
@@ -79,7 +80,10 @@ async function render(env,row,control) {
     env.PUBLISHER_CHANNEL_ID,env.PUBLISHER_CHANNEL_TITLE]);
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(snapshot));
   const fingerprint = Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-  return {row,control,post,fingerprint};
+  const photo=rank.capture ? await readCapture(env.DB,row.id,version,rank.capture) : null;
+  if (rank.capture && (!photo || photo.length!==rank.preview.bytes))
+    return {error:'Screenshot unavailable. Check the desk.'};
+  return {row,control,post,fingerprint,photo};
 }
 
 export async function preview(env,id,version,now=seconds()) {
@@ -89,6 +93,14 @@ export async function preview(env,id,version,now=seconds()) {
     ON p.lead_id=l.id OR p.event=l.event WHERE l.id=?`).bind(id).first()) return blocked;
   const {error,row,control,post,fingerprint} = await candidate(env,id,version,now);
   if (error) return error;
+  // Webhook replies cannot carry a multipart photo. Keep stored images private.
+  if (row.rank.capture) {
+    post.method='sendMessage';
+    post.text='Screenshot preview in the private desk · Caption only here\n\n'+post.caption;
+    delete post.caption;
+    delete post.caption_entities;
+    post.link_preview_options={is_disabled:true};
+  }
   if (state!=='manual') return post;
   const reason = windowError(row,now);
   if (reason) return reason;
@@ -165,13 +177,13 @@ async function reserve(db,item,now,card,trial,cutoff) {
   return result.meta.changes===1;
 }
 
-async function deliver(env,post,transport) {
+async function deliver(env,post,transport,photo) {
   const {method,...body}=post;
   try {
     const response = await transport('https://api.telegram.org/bot'+env.PUBLISHER_TOKEN+'/'+method,{
       method:'POST',redirect:'manual',signal:AbortSignal.timeout(8000),
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...body,chat_id:env.PUBLISHER_CHANNEL_ID})
+      ...(photo ? {body:photoForm(post,env.PUBLISHER_CHANNEL_ID,photo)} :
+        {headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,chat_id:env.PUBLISHER_CHANNEL_ID})})
     });
     if (response.status>=300 && response.status<400) return {status:'unknown'};
     const data = await response.json();
@@ -215,7 +227,7 @@ async function dispatch(env,item,transport,clock,card) {
     // Recheck the live clock immediately before dispatch. No fallback send.
     const at=clock();
     const result = (card && at>=card.expires) || (env.rehearsal && at>=env.rehearsal.ends) || windowError(row,at) ? {status:'rejected'} :
-      await deliver(env,post,transport);
+      await deliver(env,post,transport,item.photo);
     const saved=await db.prepare(`UPDATE publications SET status=?,message_id=?,finished=?
       WHERE event=? AND fingerprint=? AND status='sending'`)
       .bind(result.status,result.id??null,clock(),row.event,fingerprint).run();

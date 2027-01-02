@@ -19,7 +19,9 @@ function publicFile(value) {
 
 export function previewInfo(rank, media, input) {
   const format = Object.hasOwn(types,rank.asset) && types[rank.asset];
-  if (!format || !rank.rights || !publicFile(media) || !input ||
+  const upload = rank.capture && rank.asset==='image' && !media &&
+    rank.need==='text' && input?.mime==='image/png' && /^[a-f0-9]{64}$/.test(rank.capture);
+  if (!format || !rank.rights || !(upload || publicFile(media)) || !input ||
       !format.mime.includes(input.mime) || !Number.isSafeInteger(input.bytes) ||
       input.bytes < 1 || input.bytes > format.max ||
       typeof input.credit !== 'string' || !input.credit.trim() || input.credit.length > 120 ||
@@ -29,7 +31,7 @@ export function previewInfo(rank, media, input) {
 }
 
 export function mediaCommand(row,rank) {
-  if (!rank?.preview || !rank.verified) return '';
+  if (!rank?.preview || !rank.verified || rank.capture) return '';
   try { previewInfo(rank,row.media,rank.preview); } catch { return ''; }
   return '/media_' + row.id + '_' + row.version;
 }
@@ -75,7 +77,7 @@ export function mediaReply(row,rank,keyboard) {
     content = storyText(headline,prefix,suffix);
     if (content.text.length > 1024) content = storyText('**Open the full draft above**',prefix,suffix);
   }
-  return {method:format.method,[format.field]:row.media,caption:content.text,
+  return {method:format.method,...(rank.capture ? {} : {[format.field]:row.media}),caption:content.text,
     caption_entities:content.entities,reply_markup:keyboard};
 }
 

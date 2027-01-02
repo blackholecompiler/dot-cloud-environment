@@ -10,7 +10,7 @@ Use /browsers to see the active prefixes, Moscow expiry dates and individual rev
 
 ## Optional publisher on this branch
 
-The current deployment remains private. The [publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. Manual mode requires a separate confirmation button. In automatic mode previews are read-only and the timer selects from the full eligible pool. Private commands cannot enable publishing. /pause suspends delivery too.
+Owner controls are private. The [publisher](channel.md) requires migration 0007 before this branch is deployed, even with delivery disabled. /outbox shows mode and receipts. Only a direct owner command from /today can open a post preview. Manual mode requires a separate confirmation button. In automatic mode previews are read-only and the timer selects from the full eligible pool. Private commands cannot enable publishing. /pause suspends delivery too.
 
 ## A first pass
 
@@ -74,10 +74,14 @@ Send /today in the owner chat. Open a /draft_ID link to see the text, source, sc
 This is a best-of preview recomputed on request for drafts reviewed since midnight in Moscow (UTC+3). Times are hypothetical, can be in the past or future and may change as better stories arrive. This command does not enqueue messages. Automatic delivery, when activated separately, has a daily limit of 12. Pausing hides simulated times. This preview keeps no historical record of sends or pauses.
 
 - Choose at most six stories scoring at least 80. Ties favor the latest review, then higher ID. Never fill unused places with weaker stories.
-- Exclude future events and stories that have expired or are 24 hours old. Respect earlier deadlines at the simulated time. A story may leave the list as it ages.
+- Exclude future events and enforce the [category deadlines](../editorial/handbook.md#shortlist). Older unclassified revisions keep their original 24-hour limit. Respect earlier deadlines at the simulated time. A story may leave the list as it ages.
 - Replay from 09:00 MSK, at least 45 minutes apart. At each opportunity prefer the highest-scoring available candidate. From 22:00 only scores of 90 or higher fit. Midnight ends the day. No night exceptions.
 - Reserve includes scored candidates below threshold or without a suitable slot. Unranked includes drafts with no ranking for the current version. Excluded counts expired, future or blocked ranked drafts. Open /missed for holds and skips.
 
 ## Private channel setup
 
 Use /channelid to choose a channel for a private ID lookup. The button requests the channel name and ID only. This never selects a publishing destination. Use /checkpublisher to verify an operator-configured destination without a post. Compare all details with /outbox before the [production switch](launch.md).
+
+## Uploaded announcement images
+
+The paired desk accepts a single screenshot draft at a time. Use the private Drafts page to view the actual crop. The owner chat shows a caption-only preview for uploads. Remote media previews continue to work in Telegram. Eligible uploads go directly to the configured publisher as photos. No public image host or new management token is needed.

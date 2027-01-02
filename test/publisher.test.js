@@ -647,3 +647,86 @@ test('only the owner gets a fixed field hint without publisher traffic',async t=
   assert.match((await send(3,msg('/outbox'))).text,/Delivery disabled/);
   await tick(noon*1000,publisherCron);
 });
+
+test('27 hour visual story with a demo link competes, legacy reserve and stale news do not',async t=>{
+  const calls=[];
+  const {seed,tick}=await desk(t,live,channelTransport(calls));
+  const demo={...rank,occurred:'2026-02-28T06:00:00Z',need:'video',asset:'link',category:'demo',scoring:2};
+  const link='https://demo.example/watch';
+  await seed(1,demo,link);
+  await seed(2,{...demo,category:'news'},link);
+  await seed(3,{...demo,scoring:undefined,occurred:rank.occurred},link);
+  await tick(noon*1000,publisherCron);
+  const sends=calls.filter(c=>c.method==='sendMessage');
+  assert.equal(sends.length,1);
+  assert.deepEqual(sends[0].params.reply_markup.inline_keyboard[0].map(b=>b.url),
+    ['https://source.example/1',link]);
+});
+
+test('approved browser upload remains private and sends once to the pinned channel',async t=>{
+  const photos=[],calls=[];
+  const service=channelTransport(calls);
+  const app=await fixture('off',async req=>{
+    if (!req.url.endsWith('/sendPhoto')) return service(req);
+    const form=await req.formData();
+    photos.push({chat:form.get('chat_id'),caption:form.get('caption'),buttons:form.get('reply_markup'),
+      bytes:Buffer.from(await form.get('photo').arrayBuffer())});
+    return Response.json({ok:true,result:{chat:{id:-10012345,type:'channel'},message_id:12}});
+  },live,noon);
+  t.after(()=>app.close());
+  const {db,request,approve,tick,revoke}=app;
+  const first=await request('/brief');
+  const cookie=first.headers.get('set-cookie').split(';')[0];
+  const editor=(await first.text()).match(/<code>([0-9a-f]{64})<\/code>/)[1];
+  await approve(editor);
+  const get=path=>request(path,{headers:{cookie}});
+  const page=await (await get('/brief')).text();
+  const revision=page.match(/name="revision" value="([a-f0-9]+)"/)[1];
+  assert.match(page,/Save screenshot draft/);
+  const decision={id:1,state:'draft',version:0,event:'demo-refresh',body,reason:'New quota',
+    evidence:'https://demo.example/post',rank:{...rank,category:'reset',asset:'image',rights:'https://demo.example/license'}};
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==','base64');
+  const submit=async({origin='https://desk.example',photo=png,permission='confirmed',data=decision}={})=>{
+    const f=new FormData();
+    f.set('decision',JSON.stringify(data));
+    f.set('revision',revision);
+    f.set('permission',permission);
+    f.set('credit','Fictional studio');
+    f.set('photo',new Blob([photo],{type:'image/png'}),'proof.png');
+    const req=new Request('https://desk.example/capture',{method:'POST',body:f});
+    const bytes=await req.arrayBuffer();
+    return request('/capture',{method:'POST',body:bytes,headers:{cookie,origin,
+      'content-type':req.headers.get('content-type'),'content-length':String(bytes.byteLength)}});
+  };
+  await db.prepare("INSERT INTO leads(id,source,title,url,discovered) VALUES(1,'Telegram','Test','https://demo.example',?)").bind(noon-200).run();
+  assert.equal((await submit({origin:'null'})).status,403);
+  assert.equal((await submit({permission:''})).status,400);
+  assert.equal((await submit({photo:'<svg/>'})).status,400);
+  assert.equal((await submit({data:{...decision,body:body+'x'.repeat(1024)}})).status,400);
+  await db.prepare('UPDATE controls SET paused=1').run();
+  assert.equal((await submit()).status,423);
+  await db.prepare('UPDATE controls SET paused=0').run();
+  assert.equal((await submit()).status,303);
+  assert.equal((await submit()).status,303);
+  assert.equal((await db.prepare('SELECT count(*) n FROM captures').first()).n,1);
+  const path='/capture?id=1&version=1';
+  assert.equal((await request(path)).status,403);
+  assert.equal((await get('/capture?id=1&version=2')).status,404);
+  assert.deepEqual(Buffer.from(await (await get(path)).arrayBuffer()),png);
+  assert.doesNotMatch(await (await get('/brief?state=draft')).text(),/iVBOR/);
+  assert.equal(photos.length,0);
+  await db.prepare('UPDATE leads SET reviewed=?').bind(noon-120).run();
+  const card=await preview({...live,...(await import('../curio/permissions.js')).publisherBindings(live),DB:db},1,1,noon);
+  assert.equal(card.method,'sendMessage');
+  assert.doesNotMatch(JSON.stringify(card),/iVBOR|publish:/);
+  await Promise.all([tick(noon*1000,publisherCron),tick(noon*1000,publisherCron)]);
+  assert.equal(photos.length,1);
+  assert.equal(photos[0].chat,'-10012345');
+  assert.deepEqual(photos[0].bytes,png);
+  assert.match(photos[0].caption,/Fictional studio/);
+  assert.match(photos[0].buttons,/license/);
+  assert.match(await (await get('/brief')).text(),/Attachments · 1 of 1/);
+  await revoke();
+  assert.equal((await get(path)).status,403);
+  assert.equal((await submit()).status,403);
+});
